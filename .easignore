@@ -1,0 +1,20 @@
+# Only the native iOS project and its build configuration go to Expo.
+/*
+!/ios
+!/app.json
+!/eas.json
+!/package.json
+!/package-lock.json
+
+.git
+.DS_Store
+build/
+DerivedData/
+Pods/
+xcuserdata/
+*.xcarchive
+*.ipa
+*.mobileprovision
+*.p12
+*.p8
+credentials.json

@@ -1,0 +1,44 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "ios": {
+        "scheme": "BlackWhitePhone",
+        "buildConfiguration": "Release",
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
+    },
+    "production": {
+      "extends": "preview",
+      "distribution": "store"
+    },
+    "device-development": {
+      "extends": "preview",
+      "credentialsSource": "local"
+    },
+    "simulator": {
+      "extends": "production",
+      "buildArtifactPaths": [
+        "ios/build/widget-layout/*.png"
+      ],
+      "ios": {
+        "simulator": true
+      }
+    },
+    "simulator-ui": {
+      "extends": "simulator",
+      "env": {
+        "BW_IOS_UI_SMOKE": "1"
+      },
+      "buildArtifactPaths": [
+        "ios/build/widget-layout/*.png",
+        "ios/build/ui-smoke.log",
+        "ios/build/ui-smoke.xcresult.zip",
+        "ios/build/ui-smoke-attachments/**/*"
+      ]
+    }
+  }
+}

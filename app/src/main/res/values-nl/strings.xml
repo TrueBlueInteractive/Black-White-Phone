@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Black&amp;White Phone™</string>
+    <string name="do_not_disturb_on">Niet storen aan</string>
+    <string name="do_not_disturb_off">Niet storen uit</string>
+    <string name="interruptions_setting_updated">Instelling bijgewerkt</string>
+    <string name="focus_accessibility_description">Optionele bescherming gebruikt app- en schermidentificaties voor je limieten, schema’s en appblokkering via de focusschakelaar. Het blokkeren van eindeloze feeds vraagt apart toestemming om zichtbare bedieningselementen in ondersteunde apps te herkennen en herkende pagina’s met korte video’s te verlaten. Berichten, schermtekst, getypte tekst en meldingen worden niet gelezen of opgeslagen. Je kunt deze functies altijd uitschakelen.</string>
+    <string name="focus_switch_on">Focus aan</string>
+    <string name="focus_switch_off">Focus uit</string>
+    <string name="voice_search_unavailable">Spraakherkenning is niet beschikbaar. Installeer of activeer een app voor spraakherkenning.</string>
+    <string name="voice_search_permission">Geef microfoontoegang in de Android-instellingen om spraakzoeken te gebruiken.</string>
+    <string name="voice_search_permission_title">Microfoontoegang staat uit</string>
+    <string name="voice_search_open_permissions">App-machtigingen openen</string>
+    <string name="voice_search_keep_typing">Verder typen</string>
+    <string name="voice_search_no_match">Geen spraak herkend. Probeer het opnieuw.</string>
+    <string name="voice_search_failed">Spraakherkenning is gestopt. Probeer het opnieuw.</string>
+    <string name="voice_input_disclosure_title">Voordat je spraakzoeken gebruikt</string>
+    <string name="voice_input_disclosure">De spraakdienst van je telefoon, bijvoorbeeld Google, kan je opname online verwerken om er tekst van te maken, volgens het eigen privacybeleid. Black&amp;White Phone bewaart geen geluidsopnamen.</string>
+    <string name="voice_input_continue">Doorgaan</string>
+    <string name="voice_input_not_now">Niet nu</string>
+</resources>

@@ -1,0 +1,29 @@
+.gradle/
+.gradle-user-home/
+.kotlin/
+**/build/
+local.properties
+*.jks
+*.keystore
+keystore.properties
+.release/
+credentials.json
+releases/
+.idea/
+*.iml
+__pycache__/
+
+# Signed builds and signing material
+app/release/
+*.aab
+*.apk
+*.ipa
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+.env*
+
+# Local tooling notes and store marketing sources
+.impeccable/
+store-assets/

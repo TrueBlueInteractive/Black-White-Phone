@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Black&White Phone",
+    "slug": "black-white-phone-ios",
+    "ios": {
+      "bundleIdentifier": "dev.blackwhite.phone"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f9588cdd-3709-456a-a160-68d859ccaf68"
+      }
+    }
+  }
+}

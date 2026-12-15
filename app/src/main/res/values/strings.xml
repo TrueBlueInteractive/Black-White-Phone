@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Black&amp;White Phone™</string>
+    <string name="do_not_disturb_on">Do Not Disturb on</string>
+    <string name="do_not_disturb_off">Do Not Disturb off</string>
+    <string name="interruptions_setting_updated">Setting updated</string>
+    <string name="focus_accessibility_description">Optional focus protection uses app and screen identifiers for your limits, schedules and Focus switch app blocks. Block infinite feeds separately requires consent to inspect visible control identifiers in supported apps and leave recognized short-video pages. No messages, screen text, typed text, or notifications are read or saved. You can turn these features off at any time.</string>
+    <string name="focus_switch_on">Focus on</string>
+    <string name="focus_switch_off">Focus off</string>
+    <string name="voice_search_unavailable">Speech recognition is unavailable. Install or enable a speech recognition app.</string>
+    <string name="voice_search_permission">Allow microphone access in Android settings to use voice search.</string>
+    <string name="voice_search_permission_title">Microphone access is off</string>
+    <string name="voice_search_open_permissions">Open app permissions</string>
+    <string name="voice_search_keep_typing">Keep typing</string>
+    <string name="voice_search_no_match">No speech recognized. Please try again.</string>
+    <string name="voice_search_failed">Speech recognition stopped. Please try again.</string>
+    <string name="voice_input_disclosure_title">Before using voice search</string>
+    <string name="voice_input_disclosure">Your phone’s speech recognition service, such as Google, may process your audio online to turn it into text, under its own privacy policy. Black&amp;White Phone does not save audio recordings.</string>
+    <string name="voice_input_continue">Continue</string>
+    <string name="voice_input_not_now">Not now</string>
+</resources>

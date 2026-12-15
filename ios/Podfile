@@ -1,0 +1,4 @@
+platform :ios, '17.4'
+
+target 'BlackWhitePhone' do
+end

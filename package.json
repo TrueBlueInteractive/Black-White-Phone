@@ -1,0 +1,11 @@
+{
+  "name": "black-white-phone-ios",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "ios_checks_dir=$(mktemp -d) && trap 'rm -rf \"$ios_checks_dir\"' EXIT && swiftc ios/Shared/Favorite.swift ios/Shared/FavoriteStore.swift ios/Shared/FavoriteCatalog.swift ios/Shared/FeedSite.swift ios/Tests/FavoriteChecks.swift -o \"$ios_checks_dir/favorites\" && \"$ios_checks_dir/favorites\" && swiftc ios/Shared/UsageWindows.swift ios/Tests/UsageWindowChecks.swift -o \"$ios_checks_dir/usage\" && \"$ios_checks_dir/usage\"",
+    "test:widget": "widget_checks_dir=$(mktemp -d) && trap 'rm -rf \"$widget_checks_dir\"' EXIT && swiftc -parse-as-library -target arm64-apple-macos14.0 ios/Shared/Favorite.swift ios/FavoritesWidget/FittingFavorites.swift ios/Tests/WidgetLayoutChecks.swift -o \"$widget_checks_dir/checks\" && \"$widget_checks_dir/checks\" ios/build/widget-layout",
+    "eas-build-post-install": "npm test && npm run test:widget && if [ \"${BW_IOS_UI_SMOKE:-0}\" = \"1\" ]; then npm run test:ui; fi",
+    "test:ui": "bash ios/Tests/run-ui-smoke.sh"
+  }
+}
