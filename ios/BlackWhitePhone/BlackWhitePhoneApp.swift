@@ -190,7 +190,7 @@ private struct PhoneScreen: View {
             BWRow("Privacy policy") {
                 openSupportURL("https://trueblueinteractive.com/black-white-phone/privacy.html")
             }
-            BWRow("Source code") { openSupportURL("https://github.com/AbrahamWisman/Black-White-Phone") }
+            BWRow("Source code") { openSupportURL("https://github.com/TrueBlueInteractive/Black-White-Phone") }
             BWRow("Contact support") { openSupportURL("mailto:contact@trueblueinteractive.com") }
         }
     }

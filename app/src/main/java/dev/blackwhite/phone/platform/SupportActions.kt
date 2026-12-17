@@ -15,7 +15,7 @@ class SupportActions {
 
     fun privacyPolicyIntent(): Intent = Intent(Intent.ACTION_VIEW, "https://trueblueinteractive.com/black-white-phone/privacy.html".toUri())
 
-    fun sourceCodeIntent(): Intent = Intent(Intent.ACTION_VIEW, "https://github.com/AbrahamWisman/Black-White-Phone".toUri())
+    fun sourceCodeIntent(): Intent = Intent(Intent.ACTION_VIEW, "https://github.com/TrueBlueInteractive/Black-White-Phone".toUri())
 
     fun reviewIntent(): Intent = Intent(Intent.ACTION_VIEW, PLAY_LISTING.toUri()).setPackage(PLAY_STORE)
 

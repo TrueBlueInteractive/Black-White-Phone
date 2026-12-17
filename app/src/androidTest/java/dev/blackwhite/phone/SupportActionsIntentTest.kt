@@ -38,7 +38,7 @@ class SupportActionsIntentTest {
 
         val source = actions.sourceCodeIntent()
         assertEquals(Intent.ACTION_VIEW, source.action)
-        assertEquals("https://github.com/AbrahamWisman/Black-White-Phone", source.dataString)
+        assertEquals("https://github.com/TrueBlueInteractive/Black-White-Phone", source.dataString)
         assertNull(source.extras)
 
         val review = actions.reviewIntent()
