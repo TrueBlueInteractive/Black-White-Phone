@@ -25,6 +25,7 @@ struct FocusScreen: View {
     @State private var message: String?
     @State private var isRequesting = false
     @State private var editor: Editor?
+    @State private var showSchedules = false
     @ScaledMetric(relativeTo: .body) private var appSize = 18.0
     @ScaledMetric(relativeTo: .footnote) private var columnSize = 13.0
 
@@ -48,6 +49,10 @@ struct FocusScreen: View {
                 accessControls
             }
             if let message { BWCopy(message, size: 13) }
+
+            BWRow("Schedules") { showSchedules.toggle() }
+                .accessibilityValue(showSchedules ? "Expanded" : "Collapsed")
+            if showSchedules { ScheduleSettingsRows() }
 
             BWField("Search apps or rules", text: $query, hint: "Search", showLabel: false, inset: 0)
                 .textInputAutocapitalization(.never)
@@ -252,7 +257,7 @@ struct ScheduleSettingsRows: View {
                 #if targetEnvironment(simulator)
                 BWCopy("Screen Time controls require a physical iPhone.", size: 13)
                 #else
-                BWCopy("Allow Screen Time access in Detox to block apps on a schedule.", size: 13)
+                BWCopy("Allow Screen Time access to block apps on a schedule.", size: 13)
                 #endif
             }
             TimelineView(.everyMinute) { _ in

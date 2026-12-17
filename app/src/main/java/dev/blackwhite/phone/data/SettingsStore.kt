@@ -7,7 +7,6 @@ package dev.blackwhite.phone.data
 import android.content.Context
 import android.content.SharedPreferences
 import dev.blackwhite.phone.domain.AppRule
-import dev.blackwhite.phone.domain.Appearance
 import dev.blackwhite.phone.domain.BlockSchedule
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.domain.HomeAction
@@ -116,7 +115,6 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
         put("version", 1)
         put("favorites", JSONArray(settings.favoriteComponents))
         put("favoriteOrder", JSONArray(settings.favoriteComponents))
-        put("appearance", settings.appearance.name)
         put("showInterruptionsOnHome", settings.showInterruptionsOnHome)
         put("doNotDisturbExplained", settings.doNotDisturbExplained)
         put("silenceSwitchRight", settings.silenceSwitchRight)
@@ -202,7 +200,6 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
         require(!json.has("favoriteOrder") || favoriteOrder is JSONArray) { "Saved favorite order has an invalid format." }
         return LauncherSettings(
             favorites = favorites,
-            appearance = Appearance.valueOf(json.getString("appearance")),
             onboarded = json.getBoolean("onboarded"),
             setupSeen = json.setupPermissions("setupSeen"),
             setupGranted = json.setupPermissions("setupGranted"),

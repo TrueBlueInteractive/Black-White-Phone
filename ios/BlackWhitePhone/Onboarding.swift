@@ -8,8 +8,8 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-// What the person came for. The first one picked decides the first thing the app does and which rows
-// lead the main list. The others wait on a list that shows when the person is back on the main screen.
+// What the person came for. The first one picked decides which rows lead the main list. First launch opens
+// each picked goal's page in turn, the next as soon as the person is back on the main screen.
 enum OnboardingGoal: String, CaseIterable {
     case reels, blockApps, limits, home
 
@@ -21,24 +21,15 @@ enum OnboardingGoal: String, CaseIterable {
         case .home: "Black & white Home Screen"
         }
     }
-
-    var action: String {
-        switch self {
-        case .reels: "Stop Reels and Shorts"
-        case .blockApps: "Block my apps now"
-        case .limits: "Set a daily limit"
-        case .home: "Choose my favorites"
-        }
-    }
 }
 
-// First launch: how long, what for, and what it adds up to. The time is Screen Time's own figure once
-// the person allows it, and their guess when they do not. The last button starts the first goal.
+// First launch: how long, what it adds up to, and what for. The time is Screen Time's own figure once
+// the person allows it, and their guess when they do not. The last button starts the picked goals.
 struct PhoneOnboarding: View {
     /// The saved progress value that means onboarding is over.
     static let done = 2
 
-    private enum Step { case usage, goal, result }
+    private enum Step { case usage, result, goal }
 
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var authorization = AuthorizationCenter.shared
@@ -47,21 +38,21 @@ struct PhoneOnboarding: View {
     @State private var guessing = false
     @State private var hours = 4
     @State private var goals: [OnboardingGoal] = []
-    private let finish: ([OnboardingGoal], Bool) -> Void
+    private let finish: ([OnboardingGoal]) -> Void
 
-    /// `finish` gets the chosen goals in the order picked, and whether to start on the first one now.
-    init(finish: @escaping ([OnboardingGoal], Bool) -> Void) {
+    /// `finish` gets the chosen goals in the order picked.
+    init(finish: @escaping ([OnboardingGoal]) -> Void) {
         self.finish = finish
     }
 
-    /// With Screen Time allowed there is nothing to ask, so the goals are the first page.
+    /// With Screen Time allowed there is nothing to ask, so its answer is the first page.
     private var measured: Bool { authorization.authorizationStatus == .approved }
     private var asking: Bool { step == .usage && !measured && !guessing }
     private var canGoBack: Bool {
         switch step {
         case .usage: guessing
-        case .goal: !measured
-        case .result: true
+        case .result: !measured
+        case .goal: true
         }
     }
 
@@ -93,7 +84,7 @@ struct PhoneOnboarding: View {
                             ForEach([2, 4, 6, 8], id: \.self) { choice in
                                 BWRow(choice == 8 ? "8 or more" : "\(choice) hours") {
                                     hours = choice
-                                    step = .goal
+                                    step = .result
                                 }
                             }
                         }
@@ -125,14 +116,13 @@ struct PhoneOnboarding: View {
                 if asking {
                     BWAction("Show my real number", primary: true, action: allowScreenTime)
                     BWAction("Guess instead") { guessing = true }
+                } else if step == .result {
+                    BWAction("Continue", primary: true) { step = .goal }
                 } else if step == .goal {
                     // Continue keeps its place and shows once a goal is ticked, so nothing has to explain a disabled button.
-                    BWAction("Continue", primary: true) { step = .result }
+                    BWAction("Continue", primary: true) { finish(goals) }
                         .opacity(goals.isEmpty ? 0 : 1)
                         .disabled(goals.isEmpty)
-                } else if step == .result, let first = goals.first {
-                    BWAction(first.action, primary: true) { finish(goals, true) }
-                    BWAction("Not now") { finish(goals, false) }
                 }
             }
             .padding(.horizontal, 24)
@@ -146,15 +136,15 @@ struct PhoneOnboarding: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Setup screen")
         .onChange(of: measured, initial: true) { _, allowed in
-            if allowed && step == .usage { step = .goal }
+            if allowed && step == .usage { step = .result }
         }
     }
 
     private func back() {
         switch step {
         case .usage: guessing = false
-        case .goal: step = .usage
-        case .result: step = .goal
+        case .result: step = .usage
+        case .goal: step = .result
         }
     }
 
@@ -164,36 +154,6 @@ struct PhoneOnboarding: View {
             try? await AuthorizationCenter.shared.requestAuthorization(for: .individual)
             if AuthorizationCenter.shared.authorizationStatus != .approved { guessing = true }
         }
-    }
-}
-
-// The goals left from first launch, shown when the person is back on the main screen. Picking one starts it.
-struct GoalList: View {
-    @Environment(\.colorScheme) private var scheme
-    let goals: [OnboardingGoal]
-    let start: (OnboardingGoal) -> Void
-    let skip: () -> Void
-
-    var body: some View {
-        let palette = BWPalette(scheme: scheme)
-        VStack(spacing: 0) {
-            CenteredScroll {
-                OnboardingHeading(title: "Next on your list")
-                ForEach(goals, id: \.self) { goal in
-                    BWRow(goal.title) { start(goal) }
-                }
-            }
-            BWAction("Not now", action: skip)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-                .frame(maxWidth: 600)
-                .frame(maxWidth: .infinity)
-        }
-        .foregroundStyle(palette.ink)
-        .tint(palette.ink)
-        .background(palette.paper.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Setup screen")
     }
 }
 

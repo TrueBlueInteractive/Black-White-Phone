@@ -20,6 +20,12 @@ data class UsageReduction(
     val uncertainDays: Set<LocalDate> get() = uncertainPackagesByDate.keys
     fun millisFor(date: LocalDate, packageName: String): Long? =
         if (packageName in uncertainPackagesByDate[date].orEmpty()) null else millisByDate[date]?.get(packageName) ?: 0L
+
+    /** Average time a day over the days with any time once [skipped] packages are left out; null when none has. */
+    fun averageDailyMillis(skipped: Set<String>): Long? = millisByDate.values
+        .map { day -> day.filterKeys { it !in skipped }.values.sum() }
+        .filter { it > 0L }
+        .takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }
 }
 
 /** Union of resumed activities per package; different packages may overlap in multi-window. */

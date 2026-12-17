@@ -108,6 +108,12 @@ class FocusAccessibilityService : AccessibilityService() {
         activeService = this
         refreshInputPackages()
         mutableConnected.value = true
+        // Turned on from the app's own request: go back to it, so nobody has to find the way out of Settings.
+        if (SystemClock.elapsedRealtime() < returnUntil) {
+            returnUntil = 0L
+            try { startActivity(Intent().setClassName(this, "dev.blackwhite.phone.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: android.content.ActivityNotFoundException) { } catch (_: SecurityException) { }
+        }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -402,6 +408,10 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        // ponytail: kept in memory, so it is lost if Android stops the app while Settings is open; the person then goes back by hand.
+        @Volatile private var returnUntil = 0L
+        /** The next connection within ten minutes opens the app again. */
+        fun returnWhenConnected() { returnUntil = SystemClock.elapsedRealtime() + 10 * 60_000L }
         private var activeService: FocusAccessibilityService? = null
         private val mutableConnected = MutableStateFlow(false)
         val connected = mutableConnected.asStateFlow()

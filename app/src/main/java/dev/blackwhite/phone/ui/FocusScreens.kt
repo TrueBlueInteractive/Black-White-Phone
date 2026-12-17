@@ -33,8 +33,8 @@ import kotlin.math.abs
 fun FocusScreen(apps: List<AppTarget>, settings: LauncherSettings, permissions: PermissionStatus,
     usage: UsageSnapshot?, loading: Boolean, onRefresh: () -> Unit, onUsage: () -> Unit, onProtection: () -> Unit,
     onPause: (AppTarget) -> Unit, onLimit: (AppTarget) -> Unit, isEssential: (String) -> Boolean,
-    onAppOptions: (AppTarget) -> Unit,
-    initialPackage: String? = null) {
+    onAppOptions: (AppTarget) -> Unit, onSchedule: (BlockSchedule?) -> Unit, onToggleSchedule: (BlockSchedule) -> Unit,
+    active: Boolean, initialPackage: String? = null) {
     var query by rememberSaveable(initialPackage) { mutableStateOf<String?>(null) }
     var showLimitPermission by rememberSaveable { mutableStateOf(false) }
     val catalog = remember(apps, initialPackage, query) {
@@ -53,6 +53,7 @@ fun FocusScreen(apps: List<AppTarget>, settings: LauncherSettings, permissions: 
             else item(key = "usage-access") {
                 TextRow("Allow Usage access", "See your app usage and set daily limits.", onClick = onUsage)
             }
+            item(key = "schedules") { ScheduleRows(settings, permissions, active, onProtection, onSchedule, onToggleSchedule) }
         }, beforeResults = {
             stickyHeader(key = "control-columns") {
                 Row(Modifier.fillMaxWidth().background(LocalPalette.current.paper).padding(8.dp),

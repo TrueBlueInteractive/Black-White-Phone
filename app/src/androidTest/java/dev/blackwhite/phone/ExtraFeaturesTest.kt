@@ -26,7 +26,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.blackwhite.phone.data.SettingsStore
 import dev.blackwhite.phone.domain.AppRule
-import dev.blackwhite.phone.domain.Appearance
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.platform.AppCatalog
 import java.io.File
@@ -89,11 +88,10 @@ class ExtraFeaturesTest {
         ui.await("The original saved favorite returns") { appButtonCount(first.label) == 2 }
         assertEquals(favorites, store.state.value.favorites)
         assertEquals(rule, store.state.value.rules[fixturePackage])
-        ui.capture(scenario, "extras-restored-favorites", Appearance.DARK)
+        ui.capture(scenario, "extras-restored-favorites")
 
         ui.navigate("Settings")
-        ensureOwnText("Dark mode")
-        assertTrue("The current appearance is reflected by the switch", ui.control("Dark mode").isChecked)
+        assertFalse("Settings has no appearance switch", ui.hasText("Dark mode"))
         assertTrue(runBlocking { store.update { it.copy(swipeUpSearch = false) } })
         scenario.recreate()
         keepWindowAwake(scenario)
@@ -105,14 +103,14 @@ class ExtraFeaturesTest {
         ui.awaitPage("Apps")
         ui.await("A legacy disabled preference still opens focused search") { ownNodes().any { it.isEditable && it.isFocused } }
         awaitIme(scenario, true)
-        ui.capture(scenario, "extras-swipe-search", Appearance.DARK)
+        ui.capture(scenario, "extras-swipe-search")
         ui.navigate("Home")
         ui.homeAction("Open apps")
         ui.awaitPage("Apps")
         ui.await("The accessible app drawer route focuses the actual search editor") { ownNodes().any { it.isEditable && it.isFocused } }
         awaitIme(scenario, true)
         queueReport("hidden-gesture", JSONObject().put("hiddenFavoriteAndRulePreserved", true)
-            .put("hiddenComponentRestored", true).put("appearanceChoicesInline", true)
+            .put("hiddenComponentRestored", true)
             .put("legacyDisabledPreferencePreserved", true).put("legacyDisabledPreferenceStillOpensApps", true)
             .put("accessibleOpenAppsWorked", true).put("accessibleOpenAppsOpenedFocusedSearchWithIme", true)
             .put("quietSwitchPressed", false))
@@ -238,7 +236,7 @@ class ExtraFeaturesTest {
         var failure: Throwable? = null
         var restored = false
         try {
-            assertTrue(runBlocking { store.update { it.withSetupHandled().copy(onboarded = true, appearance = Appearance.DARK,
+            assertTrue(runBlocking { store.update { it.withSetupHandled().copy(onboarded = true,
                 favorites = emptySet(), hiddenApps = emptySet(), showInterruptionsOnHome = true, swipeUpSearch = true) } })
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var originalIntent: Intent

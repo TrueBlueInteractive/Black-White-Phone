@@ -33,8 +33,8 @@ struct YearSum: View {
     let secondsPerDay: TimeInterval
 
     var body: some View {
-        // Whole 24-hour days in a year.
-        let days = Int((secondsPerDay * 365 / 86_400).rounded())
+        // Waking days in a year: 16 waking hours a day, after 8 hours of sleep.
+        let days = Int((secondsPerDay * 365 / 57_600).rounded())
         let daily = formattedDuration(secondsPerDay)
         TimelineView(.animation(paused: finished || reduceMotion)) { context in
             // Ease out, so the count slows as it lands.
@@ -45,12 +45,12 @@ struct YearSum: View {
                     .font(.system(size: numberSize, weight: .medium))
                     .monospacedDigit()
                     .padding(.horizontal, 8)
-                Text("full days a year").font(.system(size: labelSize, weight: .medium)).padding(8)
+                Text("waking days a year").font(.system(size: labelSize, weight: .medium)).padding(8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(daily) a day is \(days) full days a year.")
+        .accessibilityLabel("\(daily) a day is \(days) waking days a year.")
         .task {
             try? await Task.sleep(for: .seconds(1.6))
             finished = true

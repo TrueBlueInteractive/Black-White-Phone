@@ -97,14 +97,13 @@ class VoiceSearchTest {
         var microphoneSettingsOpens = 0
     }
 
-    private fun render(scenario: ActivityScenario<MainActivity>, screen: Screen, appearance: Appearance = Appearance.DARK,
-        automatic: Boolean = false) {
+    private fun render(scenario: ActivityScenario<MainActivity>, screen: Screen, automatic: Boolean = false) {
         scenario.onActivity { activity ->
             activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity.setContent {
                 val settings by store.state.collectAsState()
                 val scope = rememberCoroutineScope()
-                val palette = if (appearance == Appearance.DARK) Palette(Color.Black, Color.White) else Palette(Color.White, Color.Black)
+                val palette = Palette(Color.Black, Color.White)
                 CompositionLocalProvider(LocalPalette provides palette,
                     LocalActivityResultRegistryOwner provides screen.permissionOwner) {
                     Column(Modifier.fillMaxSize().background(palette.paper).systemBarsPadding()
@@ -131,7 +130,7 @@ class VoiceSearchTest {
         else ui.awaitPage("Apps")
     }
 
-    private fun withScreen(appearance: Appearance = Appearance.DARK, automatic: Boolean = false,
+    private fun withScreen(automatic: Boolean = false,
         consented: Boolean = true, microphoneGranted: Boolean = true,
         action: (ActivityScenario<MainActivity>, Screen) -> Unit) {
         val before = store.state.value
@@ -143,7 +142,7 @@ class VoiceSearchTest {
                 try {
                     val screen = Screen()
                     screen.voice.permissionGranted = microphoneGranted
-                    render(scenario, screen, appearance, automatic)
+                    render(scenario, screen, automatic)
                     action(scenario, screen)
                 } finally { ui.restoreScenarioForClose(scenario, original) }
             }
@@ -204,11 +203,11 @@ class VoiceSearchTest {
         }
 
     @Test fun swipeVoiceAlsoRequiresConsentAndLeavingTheDisclosureNeverStartsListening() {
-        for (appearance in Appearance.entries) withScreen(appearance, automatic = true, consented = false) { scenario, screen ->
+        withScreen(automatic = true, consented = false) { scenario, screen ->
             val title = context.getString(R.string.voice_input_disclosure_title)
             ui.text(title)
             assertEquals(0, screen.voice.starts)
-            ui.capture(scenario, "voice-input-disclosure-${appearance.name.lowercase()}", appearance)
+            ui.capture(scenario, "voice-input-disclosure")
             ui.click(context.getString(R.string.voice_input_not_now))
             ui.setText("Search apps or web", "cal")
             assertFalse(store.state.value.voiceInputConsent)
@@ -405,15 +404,15 @@ class VoiceSearchTest {
         ui.await("Speech can open the app after catalog recovery") { screen.launches == listOf(calendar) }
     }
 
-    @Test fun inlineMicStatesRenderWithoutAudioInBothAppearances() {
-        for (appearance in Appearance.entries) withScreen(appearance) { scenario, screen ->
+    @Test fun inlineMicStatesRenderWithoutAudio() {
+        withScreen { scenario, screen ->
             // Let a previous error-case toast finish before capturing the field.
             ui.automation.waitForIdle(4_000, 6_000)
             ui.setText("Search apps or web", "cal")
             ui.click("Voice search")
             assertEquals("Listening", AccessibilityNodeInfoCompat.wrap(ui.control("Cancel voice search")).stateDescription?.toString())
             assertEquals(1, screen.voice.starts)
-            ui.capture(scenario, "inline-mic-listening-${appearance.name.lowercase()}", appearance)
+            ui.capture(scenario, "inline-mic-listening")
             scenario.onActivity { requireNotNull(screen.voice.listener).onEndOfSpeech() }
             ui.await("The ring reports processing") {
                 AccessibilityNodeInfoCompat.wrap(ui.control("Cancel voice search")).stateDescription?.toString() == "Processing speech"
@@ -423,7 +422,7 @@ class VoiceSearchTest {
             assertTrue(queryIs("cal"))
             assertTrue(screen.launches.isEmpty())
             assertTrue(screen.searches.isEmpty())
-            ui.capture(scenario, "inline-mic-idle-${appearance.name.lowercase()}", appearance)
+            ui.capture(scenario, "inline-mic-idle")
         }
     }
 

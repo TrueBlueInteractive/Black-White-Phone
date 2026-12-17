@@ -19,26 +19,28 @@ final class LauncherSmokeTests: XCTestCase {
         // The simulator has not allowed Screen Time, so the time is a guess.
         app.buttons["Guess instead"].tap()
         row("4 hours", in: app).tap()
+        // The answer follows its question, then the goals.
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5))
+        capture("usage-result", app: app)
+        app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["What do you want?"].waitForExistence(timeout: 5))
-        let next = app.buttons["Continue"]
-        XCTAssertFalse(next.exists && next.isEnabled)
+        let start = app.buttons["Continue"]
+        XCTAssertFalse(start.exists && start.isEnabled)
         row("Black & white Home Screen", in: app).tap()
         row("Limit app time", in: app).tap()
-        app.buttons["Continue"].tap()
-        XCTAssertTrue(app.buttons["Choose my favorites"].waitForExistence(timeout: 5))
-        capture("usage-result", app: app)
-        app.buttons["Choose my favorites"].tap()
+        XCTAssertFalse(app.buttons["Not now"].exists)
+        capture("goals", app: app)
+        start.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
         app.buttons["Back"].tap()
         XCTAssertTrue(app.staticTexts["Set up Home Screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Choose favorites"].exists)
         capture("home-screen-setup", app: app)
         app.buttons["Back"].tap()
-        // The second goal waits on a list that shows once the first one is left.
-        XCTAssertTrue(app.staticTexts["Next on your list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(row("Limit app time", in: app).exists)
+        // The second goal opens as soon as the first one is left.
+        XCTAssertTrue(app.otherElements["Detox"].waitForExistence(timeout: 5))
         capture("next-goal", app: app)
-        app.buttons["Not now"].tap()
+        app.buttons["Back"].tap()
         XCTAssertTrue(app.staticTexts["Black&White Phone"].waitForExistence(timeout: 5))
     }
 

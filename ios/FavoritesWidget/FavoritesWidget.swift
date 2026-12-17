@@ -29,17 +29,15 @@ private struct FavoriteRows: View {
 
     let entry: FavoriteEntry
 
-    private var isDark: Bool { entry.appearance == .dark }
-
     var body: some View {
         FittingFavorites(favorites: entry.favorites)
             .font(.system(size: nameSize, weight: .regular))
             .lineSpacing(nameSize * 0.2)
-            .foregroundStyle(isDark ? Color.white : Color.black)
-            .tint(isDark ? Color.white : Color.black)
+            .foregroundStyle(Color.white)
+            .tint(Color.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .containerBackground(for: .widget) {
-                isDark ? Color.black : Color.white
+                Color.black
             }
     }
 }
@@ -47,14 +45,12 @@ private struct FavoriteRows: View {
 private struct FavoriteEntry: TimelineEntry {
     let date = Date()
     let favorites: [Favorite]
-    let appearance: FavoriteStore.Appearance
 }
 
 private struct FavoriteProvider: TimelineProvider {
     func placeholder(in context: Context) -> FavoriteEntry {
         FavoriteEntry(
-            favorites: ["Maps", "Music", "Notes"].compactMap { Favorite(name: $0, method: .shortcut, destination: $0) },
-            appearance: .dark
+            favorites: ["Maps", "Music", "Notes"].compactMap { Favorite(name: $0, method: .shortcut, destination: $0) }
         )
     }
 
@@ -67,6 +63,6 @@ private struct FavoriteProvider: TimelineProvider {
     }
 
     private func savedEntry() -> FavoriteEntry {
-        FavoriteEntry(favorites: FavoriteStore.visibleFavorites(), appearance: FavoriteStore.loadAppearance())
+        FavoriteEntry(favorites: FavoriteStore.visibleFavorites())
     }
 }

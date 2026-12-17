@@ -10,7 +10,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.blackwhite.phone.data.SettingsStore
-import dev.blackwhite.phone.domain.Appearance
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,35 +25,29 @@ class LauncherSmokeTest {
         val before = store.state.value
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ui.await("Startup is complete") { store.state.value.onboarded }
-            ui.capture(scenario, "startup", before.appearance)
+            ui.capture(scenario, "startup")
             scenario.recreate()
-            ui.capture(scenario, "recreated", before.appearance)
+            ui.capture(scenario, "recreated")
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
             assertEquals("Recreation must retain existing settings", before.copy(onboarded = true), store.state.value)
         }
     }
 
-    @Test fun bothAppearancesRenderDuringAppOrientationRequests() = withSetup {
+    @Test fun rendersDuringAppOrientationRequests() = withSetup {
         val before = store.state.value
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ui.await("Startup is complete") { store.state.value.onboarded }
             var originalOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             scenario.onActivity { originalOrientation = it.requestedOrientation }
             try {
-                assertTrue(runBlocking { store.update { it.copy(appearance = Appearance.DARK) } })
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-                ui.capture(scenario, "dark-requested-portrait", Appearance.DARK)
-                assertTrue(runBlocking { store.update { it.copy(appearance = Appearance.LIGHT) } })
+                ui.capture(scenario, "requested-portrait")
                 scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-                ui.capture(scenario, "light-requested-landscape", Appearance.LIGHT)
+                ui.capture(scenario, "requested-landscape")
             } finally {
-                try {
-                    assertTrue("Original appearance must be restored", runBlocking { store.update { it.copy(appearance = before.appearance) } })
-                } finally {
-                    scenario.onActivity { it.requestedOrientation = originalOrientation }
-                }
+                scenario.onActivity { it.requestedOrientation = originalOrientation }
             }
-            assertEquals("Only appearance may be changed, then restored", before.copy(onboarded = true), store.state.value)
+            assertEquals("Orientation requests change no settings", before.copy(onboarded = true), store.state.value)
         }
     }
 

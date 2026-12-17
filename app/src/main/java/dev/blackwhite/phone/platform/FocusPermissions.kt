@@ -15,10 +15,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import dev.blackwhite.phone.domain.SetupPermission
 
 data class PermissionStatus(
@@ -64,7 +66,22 @@ class FocusPermissions(private val context: Context) {
     fun homeSettingsIntent() = Intent(Settings.ACTION_HOME_SETTINGS)
 
     fun openUsageSettings(activity: Activity): Boolean = open(activity, usageSettingsIntent(), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-    fun openAccessibilitySettings(activity: Activity): Boolean = open(activity, accessibilitySettingsIntent(), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    /**
+     * Android lets no app open its own Accessibility switch, so the way to it shows over Settings, and turning it on
+     * brings the person back here.
+     */
+    fun openAccessibilitySettings(activity: Activity): Boolean {
+        if (!open(activity, accessibilitySettingsIntent(), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) return false
+        val pm = context.packageManager
+        val label = runCatching { pm.getServiceInfo(ComponentName(context, FocusAccessibilityService::class.java), 0).loadLabel(pm) }
+            .getOrDefault("Black&White")
+        // Samsung keeps other apps' switches one page down, under Installed apps.
+        val way = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) "Tap Installed apps, then $label, and turn it on."
+            else "Tap $label and turn it on."
+        Toast.makeText(activity, way, Toast.LENGTH_LONG).show()
+        FocusAccessibilityService.returnWhenConnected()
+        return true
+    }
     fun openHomeSettings(activity: Activity): Boolean = open(activity, homeSettingsIntent(), homeSettingsIntent())
     fun openHome(activity: Activity): Boolean {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -75,7 +92,7 @@ class FocusPermissions(private val context: Context) {
         return open(activity, intent, intent)
     }
 
-    fun requestUninstall(activity: Activity, packageName: String = context.packageName): Boolean = open(activity,
+    fun requestUninstall(activity: Activity, packageName: String): Boolean = open(activity,
         Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)),
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     fun requestHome(activity: Activity): Boolean {

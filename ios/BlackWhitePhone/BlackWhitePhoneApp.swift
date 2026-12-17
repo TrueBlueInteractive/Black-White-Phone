@@ -30,21 +30,18 @@ private struct PhoneScreen: View {
     @AppStorage("onboardingNextGoals") private var nextGoalNames = ""
     @State private var favorites = FavoriteStore.load()
     @State private var favoriteDraft: [Favorite]?
-    @State private var appearance = FavoriteStore.loadAppearance()
     @State private var path: [Route] = []
     @State private var pause: OpeningPause?
     @State private var widgetRequest: URL?
     @State private var message: String?
-    @State private var showMore = false
-    @State private var showSchedules = false
 
     private var isOnboarding: Bool { onboardingProgress < PhoneOnboarding.done }
-    /// The other goals chosen at first launch that are still on the list to set up, in the order picked.
+    /// The other goals chosen at first launch that have not been opened yet, in the order picked.
     private var nextGoals: [OnboardingGoal] {
         nextGoalNames.split(separator: ",").compactMap { OnboardingGoal(rawValue: String($0)) }
     }
-    /// The list shows each time the person is back on the main screen.
-    private var goalsLeft: [OnboardingGoal] { isOnboarding || !path.isEmpty ? [] : nextGoals }
+    /// The next one opens as soon as the person is back on the main screen.
+    private var queuedGoal: OnboardingGoal? { isOnboarding || !path.isEmpty || favoriteDraft != nil ? nil : nextGoals.first }
     private var homeFavorites: [Favorite] { favorites.filter(\.isOnHome) }
 
     var body: some View {
@@ -52,16 +49,15 @@ private struct PhoneScreen: View {
             settingsScreen
                 .navigationDestination(for: Route.self, destination: destination)
         }
-        .accessibilityHidden(isOnboarding || !goalsLeft.isEmpty)
+        .accessibilityHidden(isOnboarding)
         .overlay {
-            if isOnboarding {
-                PhoneOnboarding(finish: finishOnboarding)
-            } else if !goalsLeft.isEmpty {
-                GoalList(goals: goalsLeft, start: { takeNextGoal($0) }, skip: { takeNextGoal(nil) })
-            }
+            if isOnboarding { PhoneOnboarding(finish: finishOnboarding) }
+        }
+        .onChange(of: queuedGoal, initial: true) { _, next in
+            if let next { takeNextGoal(next) }
         }
         .tint(.primary)
-        .preferredColorScheme(appearance == .light ? .light : .dark)
+        .preferredColorScheme(.dark)
         .sheet(item: $pause) { opening in
             OpeningPauseScreen(pause: opening) {
                 guard pause?.id == opening.id, scenePhase == .active,
@@ -164,25 +160,10 @@ private struct PhoneScreen: View {
                 blockingRows
                 homeRows
             }
-            BWToggle("Dark mode", isOn: Binding(
-                get: { appearance != .light },
-                set: { setAppearance($0 ? .dark : .light) }
-            ))
-            BWRow("More") { showMore.toggle() }
-                .accessibilityValue(showMore ? "Expanded" : "Collapsed")
-            if showMore {
-                BWRow("Permissions") { path.append(.permissions) }
-                BWRow("Schedules") { showSchedules.toggle() }
-                    .accessibilityValue(showSchedules ? "Expanded" : "Collapsed")
-                if showSchedules { ScheduleSettingsRows() }
-                BWRow("Support this project") { path.append(.support) }
-                BWRow("Request a feature / report a bug") {
-                    openSupportURL("mailto:contact@trueblueinteractive.com")
-                }
-                RecommendRow()
-                BWRow("Privacy and help") { path.append(.privacy) }
-                BWCopy("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0")", size: 12)
-            }
+            BWRow("Permissions") { path.append(.permissions) }
+            BWRow("Support this project") { path.append(.support) }
+            BWRow("Privacy and help") { path.append(.privacy) }
+            BWCopy("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0")", size: 12)
         }
     }
 
@@ -202,7 +183,7 @@ private struct PhoneScreen: View {
 
     private var privacyScreen: some View {
         BWPage(title: "Privacy and help") {
-            BWCopy("Favorite names, links, appearance, and optional focus rules and app selections stay on this iPhone. Usage reports are processed inside the Screen Time report extension.")
+            BWCopy("Favorite names, links, and optional focus rules and app selections stay on this iPhone. Usage reports are processed inside the Screen Time report extension.")
             BWCopy("Opening a favorite hands its app link or shortcut name to iOS. A missing or renamed shortcut may show an error in Shortcuts.")
             BWCopy("Block Reels & Shorts opens Instagram and YouTube in this app’s own browser. Those sites see your activity as they would in Safari. Black&White Phone only checks the page address to keep Reels and Shorts out. It doesn’t read or keep what you see or type.")
             BWCopy("The app is open source. Tips are paid through Apple’s In-App Purchase, and the app receives no payment details.")
@@ -214,22 +195,17 @@ private struct PhoneScreen: View {
         }
     }
 
-    // Onboarding ends inside the feature the person asked for, so it works within their first minute.
-    private func finishOnboarding(_ goals: [OnboardingGoal], start: Bool) {
+    // Onboarding ends inside the features the person asked for, one after another, so they work within their first minutes.
+    private func finishOnboarding(_ goals: [OnboardingGoal]) {
         guard let goal = goals.first else { return }
         goalName = goal.rawValue
-        // Not now leaves the other goals out too. Every feature stays on the main list.
-        nextGoalNames = start ? goals.dropFirst().map(\.rawValue).joined(separator: ",") : ""
+        nextGoalNames = goals.dropFirst().map(\.rawValue).joined(separator: ",")
         onboardingProgress = PhoneOnboarding.done
-        if start { open(goal) }
+        open(goal)
     }
 
-    /// Starts one of the goals left from first launch, or with no goal drops them all.
-    private func takeNextGoal(_ goal: OnboardingGoal?) {
-        guard let goal else {
-            nextGoalNames = ""
-            return
-        }
+    /// Opens the next goal picked at first launch.
+    private func takeNextGoal(_ goal: OnboardingGoal) {
         nextGoalNames = nextGoals.filter { $0 != goal }.map(\.rawValue).joined(separator: ",")
         open(goal)
     }
@@ -288,15 +264,6 @@ private struct PhoneScreen: View {
         openURL(url) { accepted in
             if !accepted { message = "Couldn’t open this link. Try again or email contact@trueblueinteractive.com." }
         }
-    }
-
-    private func setAppearance(_ newAppearance: FavoriteStore.Appearance) {
-        guard FavoriteStore.saveAppearance(newAppearance) else {
-            message = "Couldn’t save the appearance. Try reopening the app."
-            return
-        }
-        appearance = newAppearance
-        refreshWidget()
     }
 
     private func showFavoritesEditor() {

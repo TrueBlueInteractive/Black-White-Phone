@@ -64,7 +64,7 @@ class DetoxUiTest {
                                 FocusScreen(listOf(target), before.copy(focusConsent = true), permissions.value,
                                     UsageSnapshot(), false, onRefresh = {}, onUsage = { fail("Usage access is already allowed") },
                                     onProtection = { protectionRequests++ }, onPause = {}, onLimit = { limitRequests++ },
-                                    isEssential = { false }, onAppOptions = {})
+                                    isEssential = { false }, onAppOptions = {}, onSchedule = {}, onToggleSchedule = {}, active = true)
                             }
                         }
                     }
@@ -184,15 +184,22 @@ class DetoxUiTest {
                         "Opening pauses", "How measurement works", "Add app controls")
                         .forEach { assertFalse("Removed measurement navigation stays absent", ui.hasText(it)) }
                     ui.navigate("Settings")
-                    ui.expandGroup("More")
                     assertFalse("Settings no longer offers custom progress-history controls", ui.hasText("Clear progress history"))
                     listOf("Usage access", "Enforce Detox limits", "Pause limit enforcement", "Enable app limits").forEach {
-                        assertFalse("Detox setup is not duplicated in More", ui.hasText(it))
+                        assertFalse("Detox setup is not duplicated in Settings", ui.hasText(it))
                     }
-                    listOf("Support this project", "Request a feature / report a bug", "Leave a review", "Recommend to a friend",
-                        "Uninstall").forEach { label ->
+                    assertFalse("Uninstall lives in Privacy and help", ui.hasText("Uninstall"))
+                    listOf("Support this project", "Privacy and help").forEach { label ->
                         val action = ui.control(label)
-                        assertTrue("More exposes $label without invoking it", action.isEnabled && action.isClickable)
+                        assertTrue("Settings exposes $label without invoking it", action.isEnabled && action.isClickable)
+                    }
+                    ui.click("Privacy and help")
+                    assertTrue("Privacy and help offers Uninstall without invoking it", ui.control("Uninstall").let { it.isEnabled && it.isClickable })
+                    if (permissions.snapshot().isDefaultHome) {
+                        ui.click("Uninstall")
+                        ui.control("Yes, switch launcher only")
+                        ui.control("No, uninstall")
+                        ui.click("Close")
                     }
                     assertEquals("Inspecting setup never changes consent or app controls", prepared, store.state.value)
                     assertEquals("Inspecting setup never changes native grants", beforeGrants, permissionGrants())
@@ -208,7 +215,8 @@ class DetoxUiTest {
                                 Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
                                     FocusScreen(listOf(target, incomplete), prepared, permissions.snapshot().copy(usageAccess = true),
                                         sample.value, false, onRefresh = {}, onUsage = {}, onProtection = {},
-                                        onPause = {}, onLimit = {}, isEssential = { false }, onAppOptions = {})
+                                        onPause = {}, onLimit = {}, isEssential = { false }, onAppOptions = {},
+                                        onSchedule = {}, onToggleSchedule = {}, active = true)
                                 }
                             }
                         }

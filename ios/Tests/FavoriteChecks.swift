@@ -82,11 +82,9 @@ struct FavoriteChecks {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         precondition(FavoriteStore.load(in: directory).isEmpty)
-        precondition(FavoriteStore.loadAppearance(in: directory) == .dark)
 
         let ordered = [shortcut, favorite]
         precondition(FavoriteStore.save(ordered, in: directory))
-        precondition(FavoriteStore.saveAppearance(.dark, in: directory))
         precondition(FavoriteStore.load(in: directory) == ordered)
         precondition(FavoriteStore.visibleFavorites(in: directory) == ordered)
 
@@ -105,6 +103,5 @@ struct FavoriteChecks {
         precondition(FavoriteStore.save([favorite, edited], in: directory))
         precondition(FavoriteStore.load(in: directory) == [favorite, edited])
         precondition(FavoriteStore.save([], in: directory) && FavoriteStore.load(in: directory).isEmpty)
-        precondition(FavoriteStore.loadAppearance(in: directory) == .dark)
     }
 }

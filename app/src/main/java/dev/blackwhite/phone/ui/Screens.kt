@@ -66,59 +66,49 @@ fun TextRow(label: String, detail: String? = null, modifier: Modifier = Modifier
 }
 
 @Composable
-fun SettingsScreen(settings: LauncherSettings, apps: List<AppTarget>, permissions: PermissionStatus, catalogReady: Boolean, onTheme: (Appearance) -> Unit,
-    onPrivacy: () -> Unit, onRemoveMissing: () -> Unit, onUninstall: () -> Unit,
-    onSupport: () -> Unit, onContact: () -> Unit, onReview: () -> Unit, onRecommend: () -> Unit,
-    onPermissions: () -> Unit, onProtection: () -> Unit,
-    onHomeSettings: () -> Unit, onFocus: () -> Unit, onQuiet: () -> Unit,
-    onFeeds: (Boolean) -> Unit, onMonochrome: () -> Unit,
-    onSchedule: (BlockSchedule?) -> Unit, onToggleSchedule: (BlockSchedule) -> Unit, active: Boolean = true) {
-    var showMore by rememberSaveable { mutableStateOf(false) }
-    var showSchedules by rememberSaveable { mutableStateOf(false) }
-    val enforcementActive = settings.focusConsent && permissions.serviceConnected
-    val now = currentMinute(active && showMore && showSchedules && enforcementActive)
+fun SettingsScreen(settings: LauncherSettings, apps: List<AppTarget>, permissions: PermissionStatus, catalogReady: Boolean,
+    onPrivacy: () -> Unit, onRemoveMissing: () -> Unit, onSupport: () -> Unit, onPermissions: () -> Unit,
+    onHomeSettings: () -> Unit, onFocus: () -> Unit, onFeeds: (Boolean) -> Unit, onMonochrome: () -> Unit) {
     val context = LocalContext.current
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     }
     TextRow("Detox", onClick = onFocus)
-    TextRow("Focus switch", onClick = onQuiet)
     TextRow("Home screen", onClick = onHomeSettings)
-    SwitchRow("Dark mode", settings.appearance == Appearance.DARK) { dark ->
-        onTheme(if (dark) Appearance.DARK else Appearance.LIGHT)
-    }
     val feedsEnabled = InfiniteFeedPages.enabled(settings.blockInfiniteFeeds, settings.feedBlockingConsentVersion)
     SwitchRow("Block infinite feeds", feedsEnabled,
         description = if (!permissions.accessibilityEnabled) "Accessibility access required"
             else if (!permissions.serviceConnected) "Accessibility is not connected" else null,
         enabled = feedsEnabled || permissions.serviceConnected, onRequestAccess = { onFeeds(true) }, onChange = onFeeds)
     TextRow("Black & white everything", onClick = onMonochrome)
-    Disclosure("More", showMore, { showMore = !showMore }) {
-        TextRow("Permissions", onClick = onPermissions)
-        Disclosure("Schedules", showSchedules, { showSchedules = !showSchedules }) {
-            if (!enforcementActive) TextRow("Set up app blocking", "Schedules are saved but cannot block apps yet.", onClick = onProtection)
-            settings.schedules.forEach { schedule ->
-                val running = FocusRules.isActive(schedule, now)
-                TextRow(schedule.name, when {
-                    !schedule.enabled -> "Off"
-                    !enforcementActive -> "Paused · App blocking access required"
-                    running -> "Active"
-                    else -> "${timeLabel(schedule.startMinute)}–${timeLabel(schedule.endMinute)}"
-                }) { onSchedule(schedule) }
-                SwitchRow("${schedule.name} enabled", schedule.enabled) { onToggleSchedule(schedule) }
-            }
-            Action("Create schedule") { onSchedule(null) }
+    TextRow("Permissions", onClick = onPermissions)
+    TextRow("Support this project", onClick = onSupport)
+    TextRow("Privacy and help", onClick = onPrivacy)
+    val live = remember(apps) { apps.map { it.componentString }.toSet() }
+    val missing = if (catalogReady) settings.favorites.count { it !in live } else 0
+    if (missing > 0) TextRow("Remove unavailable favorites", "$missing saved favorite${if (missing == 1) "" else "s"}", onClick = onRemoveMissing)
+    version?.let { Copy("Version $it", Modifier.padding(8.dp), size = 12) }
+}
+
+@Composable
+fun ScheduleRows(settings: LauncherSettings, permissions: PermissionStatus, active: Boolean, onProtection: () -> Unit,
+    onSchedule: (BlockSchedule?) -> Unit, onToggleSchedule: (BlockSchedule) -> Unit) {
+    var showSchedules by rememberSaveable { mutableStateOf(false) }
+    val enforcementActive = settings.focusConsent && permissions.serviceConnected
+    val now = currentMinute(active && showSchedules && enforcementActive)
+    Disclosure("Schedules", showSchedules, { showSchedules = !showSchedules }) {
+        if (!enforcementActive) TextRow("Set up app blocking", "Schedules are saved but cannot block apps yet.", onClick = onProtection)
+        settings.schedules.forEach { schedule ->
+            val running = FocusRules.isActive(schedule, now)
+            TextRow(schedule.name, when {
+                !schedule.enabled -> "Off"
+                !enforcementActive -> "Paused · App blocking access required"
+                running -> "Active"
+                else -> "${timeLabel(schedule.startMinute)}–${timeLabel(schedule.endMinute)}"
+            }) { onSchedule(schedule) }
+            SwitchRow("${schedule.name} enabled", schedule.enabled) { onToggleSchedule(schedule) }
         }
-        TextRow("Support this project", onClick = onSupport)
-        TextRow("Request a feature / report a bug", onClick = onContact)
-        TextRow("Leave a review", onClick = onReview)
-        TextRow("Recommend to a friend", onClick = onRecommend)
-        TextRow("Privacy and help", onClick = onPrivacy)
-        val live = remember(apps) { apps.map { it.componentString }.toSet() }
-        val missing = if (catalogReady) settings.favorites.count { it !in live } else 0
-        if (missing > 0) TextRow("Remove unavailable favorites", "$missing saved favorite${if (missing == 1) "" else "s"}", onClick = onRemoveMissing)
-        TextRow("Uninstall", onClick = onUninstall)
-        version?.let { Copy("Version $it", Modifier.padding(8.dp), size = 12) }
+        Action("Create schedule") { onSchedule(null) }
     }
 }
 
@@ -141,9 +131,10 @@ fun PermissionsScreen(permissions: PermissionStatus, dndAccess: Boolean?,
 @Composable
 fun HomeSettingsScreen(settings: LauncherSettings, apps: List<AppTarget>, permissions: PermissionStatus,
     searchAppLabel: String, onSearchApp: () -> Unit,
-    onFavorites: () -> Unit, onHiddenApps: () -> Unit, onHome: () -> Unit, onSwipe: (SwipeDirection) -> Unit,
+    onFavorites: () -> Unit, onFocusSwitch: () -> Unit, onHiddenApps: () -> Unit, onHome: () -> Unit, onSwipe: (SwipeDirection) -> Unit,
     onVoiceSearch: (Boolean) -> Unit, onVoiceWebSearch: (Boolean) -> Unit) {
     TextRow("Favorites", onClick = onFavorites)
+    TextRow("Focus switch", onClick = onFocusSwitch)
     TextRow("Hidden apps", "${settings.hiddenApps.size} hidden", onClick = onHiddenApps)
     TextRow("Change default home", if (permissions.isDefaultHome) "Black&White Phone™" else "Another launcher", onClick = onHome)
     SwipeDirection.entries.forEach { direction ->

@@ -21,7 +21,7 @@ class SupportActions {
 
     fun recommendIntent(): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "Black&White Phone™\n$PLAY_LISTING")
+        putExtra(Intent.EXTRA_TEXT, SHARE_TEXT)
     }, null)
 
     fun contact(activity: Activity): Boolean = open(activity, contactIntent())
@@ -51,5 +51,6 @@ class SupportActions {
         const val PLAY_PACKAGE = "dev.blackwhite.phone"
         const val PLAY_STORE = "com.android.vending"
         const val PLAY_LISTING = "https://play.google.com/store/apps/details?id=$PLAY_PACKAGE"
+        const val SHARE_TEXT = "I recommend Black&White Phone™. It blocks Reels and Shorts, and it is free and open source.\n$PLAY_LISTING"
     }
 }

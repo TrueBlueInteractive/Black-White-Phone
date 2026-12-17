@@ -53,9 +53,9 @@ class SupportActionsIntentTest {
         val share = requireNotNull(IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java))
         assertEquals(Intent.ACTION_SEND, share.action)
         assertEquals("text/plain", share.type)
-        assertEquals("Black&White Phone™\nhttps://play.google.com/store/apps/details?id=dev.blackwhite.phone",
+        assertEquals("I recommend Black&White Phone™. It blocks Reels and Shorts, and it is free and open source.\nhttps://play.google.com/store/apps/details?id=dev.blackwhite.phone",
             share.getStringExtra(Intent.EXTRA_TEXT))
-        assertEquals("Only the public app name and link are shared", setOf(Intent.EXTRA_TEXT), share.extras?.keySet())
+        assertEquals("Only the public recommendation and link are shared", setOf(Intent.EXTRA_TEXT), share.extras?.keySet())
         assertNull(share.`package`)
         assertNull(share.component)
         assertNull(share.clipData)
@@ -120,21 +120,47 @@ class SupportActionsIntentTest {
                 }
                 try {
                     ui.navigate("Settings")
-                    ui.expandGroup("More")
                     assertFalse(ui.hasText("Donate to digital wellbeing"))
-                    assertTrue("Opening More starts no external action", observed.isEmpty())
-                    ui.click("Leave a review")
-                    ui.await("Review opens the listing once") { observed.size == 1 }
-                    assertEquals(Intent.ACTION_VIEW, observed.single().action)
-                    assertEquals("com.android.vending", observed.single().`package`)
-                    assertEquals("https://play.google.com/store/apps/details?id=dev.blackwhite.phone", observed.single().dataString)
+                    assertTrue("Opening Settings starts no external action", observed.isEmpty())
+                    listOf("Leave a review", "Recommend to a friend", "Request a feature / report a bug").forEach {
+                        assertFalse("$it lives in Support this project", ui.hasText(it))
+                    }
+                    // Support asks about a tip only where Google Play offers one, then about posting, then about a review or an email.
+                    fun helpOthers() {
+                        ui.click("Support this project")
+                        ui.await("Support asks a question") { ui.hasText("Donate?") || ui.hasText("Help others detox?") }
+                        if (ui.hasText("Donate?")) ui.click("Maybe next time")
+                        ui.text("Help others detox?")
+                        listOf("Leave a review", "Request a feature / report a bug").forEach {
+                            assertFalse("$it waits for the next question", ui.hasText(it))
+                        }
+                    }
+                    val lastQuestion = "Review or request a feature?"
 
-                    ui.click("Recommend to a friend")
-                    ui.await("Recommendation opens the share sheet once") { observed.size == 2 }
+                    helpOthers()
+                    ui.click("Share on social media")
+                    ui.await("Posting opens the share sheet once") { observed.size == 1 }
                     assertEquals(Intent.ACTION_CHOOSER, observed.last().action)
                     val share = requireNotNull(IntentCompat.getParcelableExtra(observed.last(), Intent.EXTRA_INTENT, Intent::class.java))
-                    assertEquals("Black&White Phone™\nhttps://play.google.com/store/apps/details?id=dev.blackwhite.phone",
+                    assertEquals("I recommend Black&White Phone™. It blocks Reels and Shorts, and it is free and open source.\nhttps://play.google.com/store/apps/details?id=dev.blackwhite.phone",
                         share.getStringExtra(Intent.EXTRA_TEXT))
+                    ui.text(lastQuestion)
+                    ui.click("Leave a review")
+                    ui.await("Review opens the listing once") { observed.size == 2 }
+                    assertEquals(Intent.ACTION_VIEW, observed.last().action)
+                    assertEquals("com.android.vending", observed.last().`package`)
+                    assertEquals("https://play.google.com/store/apps/details?id=dev.blackwhite.phone", observed.last().dataString)
+                    assertFalse("The question closes once it is answered", ui.hasText(lastQuestion))
+
+                    helpOthers()
+                    ui.click("Not now")
+                    ui.text(lastQuestion)
+                    assertEquals("Not now starts nothing", 2, observed.size)
+                    ui.click("Request a feature / report a bug")
+                    ui.await("Feedback opens an email draft once") { observed.size == 3 }
+                    assertEquals(Intent.ACTION_SENDTO, observed.last().action)
+                    assertEquals("mailto:contact@trueblueinteractive.com", observed.last().dataString)
+                    assertFalse("The question closes once it is answered", ui.hasText(lastQuestion))
                 } finally { ui.restoreScenarioForClose(scenario, original) }
             }
         } finally {

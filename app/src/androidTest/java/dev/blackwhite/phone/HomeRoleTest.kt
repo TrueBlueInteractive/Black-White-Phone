@@ -59,7 +59,7 @@ class HomeRoleTest {
                 assertFalse("Unmatched drawer searches stay quiet", ui.hasText("No apps match “__home_role_no_match__”."))
                 assertTrue("Use Android's real Home action", ui.automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
                 ui.awaitPage("Home")
-                ui.capture(scenario, "actual-default-home", before.appearance)
+                ui.capture(scenario, "actual-default-home")
                 ui.navigate("Apps")
                 var fields = emptyList<AccessibilityNodeInfo>()
                 ui.await("Apps must expose its current search field") {

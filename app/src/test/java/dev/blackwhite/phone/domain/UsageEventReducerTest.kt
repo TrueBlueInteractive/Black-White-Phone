@@ -197,4 +197,16 @@ class UsageEventReducerTest {
             assertEquals(secondDayMinutes * 60_000L, result.millisByDate.getValue(from.toLocalDate().plusDays(1)).getValue(app))
         }
     }
+
+    @Test fun `the daily average leaves out skipped apps and days without other time`() {
+        val day = 24 * 60L
+        val result = UsageEventReducer.reduce(listOf(
+            event(0, UsageEventKind.RESUMED), event(60, UsageEventKind.PAUSED),
+            event(60, UsageEventKind.RESUMED, packageName = "home.app"), event(90, UsageEventKind.PAUSED, packageName = "home.app"),
+            event(day, UsageEventKind.RESUMED), event(day + 180, UsageEventKind.PAUSED),
+            event(2 * day, UsageEventKind.RESUMED, packageName = "home.app"), event(2 * day + 30, UsageEventKind.PAUSED, packageName = "home.app"),
+        ), start, start + 3 * day * 60_000, zone)
+        assertEquals("Two hours a day: one and three, without the Home app or its day", 120 * 60_000L, result.averageDailyMillis(setOf("home.app")))
+        assertNull(result.averageDailyMillis(setOf(app, "home.app")))
+    }
 }

@@ -12,7 +12,6 @@ import android.util.DisplayMetrics
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
-import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -20,13 +19,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.blackwhite.phone.data.SettingsStore
-import dev.blackwhite.phone.domain.Appearance
 import dev.blackwhite.phone.domain.BlockSchedule
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.domain.OnboardingGoal
@@ -60,8 +57,7 @@ class OnboardingUiTest {
     @Test fun savedSchedulesRemainEditableWithoutBlockingAccess() = withSetup(true) { _ ->
         val schedule = BlockSchedule("recovery", "Evening", setOf("sample.app"), (1..7).toSet(), 0, 1439)
         assertTrue(runBlocking { store.update { it.copy(focusConsent = false, schedules = listOf(schedule)) } })
-        ui.navigate("Settings")
-        ui.expandGroup("More")
+        ui.navigate("Detox")
         ui.expandGroup("Schedules")
         ui.text("Paused · App blocking access required")
         ui.control("Set up app blocking")
@@ -70,7 +66,7 @@ class OnboardingUiTest {
         ui.click("Evening")
         ui.control("Save schedule")
         ui.click("Back")
-        ui.awaitPage("Settings")
+        ui.awaitPage("Detox")
         assertFalse(store.state.value.focusConsent)
     }
 
@@ -174,6 +170,21 @@ class OnboardingUiTest {
         ui.click(label)
     }
 
+    /**
+     * Without the Home screen goal, the Home screen shows only when this is Android's Home app. Otherwise the app
+     * opens on every goal, with Settings as the way on, and hides the launcher behind it from accessibility.
+     */
+    private fun awaitHomeWithoutHomeGoal() {
+        if (FocusPermissions(context).snapshot().isDefaultHome) { ui.awaitPage("Home"); return }
+        ui.text("What do you want?")
+        OnboardingGoal.entries.forEach { ui.text(it.title) }
+        assertFalse("The launcher behind the goals is not exposed to accessibility", ui.isPage("Home"))
+        ui.click("Settings")
+        ui.awaitPage("Settings")
+        ui.click("Home")
+        ui.text("What do you want?")
+    }
+
     @Test fun firstRunAsksOnlyForTheChosenGoalsAccessThenOpensIt() = withSetup(false) { _ ->
         val granted = FocusPermissions(context).snapshot().setupPermissions(false,
             runBlocking { QuietController.get(context).refresh().accessGranted })
@@ -182,13 +193,14 @@ class OnboardingUiTest {
         ui.text("How long are you on your phone each day?")
         assertFalse("The launcher behind first run is not exposed to accessibility", ui.isPage("Home"))
         guessHours("4 hours")
+        // The answer follows its question, then the goals.
+        ui.text("4 hr a day is 91 waking days a year.")
+        ui.click("Continue")
         ui.text("What do you want?")
+        assertNull("Answering alone saves nothing", store.state.value.onboardingGoal)
         assertFalse("Continue stays hidden until a goal is ticked", ui.hasText("Continue"))
         ui.click(OnboardingGoal.LIMITS.title)
         ui.click("Continue")
-        ui.text("4 hr a day is 61 full days a year.")
-        assertNull("Answering alone saves nothing", store.state.value.onboardingGoal)
-        ui.click(OnboardingGoal.LIMITS.action)
         for (step in OnboardingGoal.LIMITS.permissions.filterNot { it in granted }) {
             ui.text(titles.getValue(step))
             ui.click("Not now")
@@ -200,63 +212,63 @@ class OnboardingUiTest {
         assertFalse(store.state.value.focusConsent)
     }
 
-    @Test fun firstRunNotNowSkipsEverySetupScreen() = withSetup(false) { _ ->
+    /** The feed-blocking page shows unless its consent is saved and Accessibility is connected; either way the goal is done. */
+    private fun leaveFeedsGoal() {
+        val explained = "Leave distracting feeds automatically."
+        ui.await("The feeds goal opens") { ui.hasText(explained) || ui.isPage("Settings") || ui.isPage("Detox") }
+        if (ui.hasText(explained)) ui.click("Not now")
+    }
+
+    @Test fun firstRunGoesBackFromTheGoalsToTheAnswer() = withSetup(false) { _ ->
         assertTrue(runBlocking { store.update { it.copy(onboardingGoal = null, onboarded = false,
             setupSeen = emptySet(), setupGranted = emptySet()) } })
         guessHours("8 or more")
-        ui.click(OnboardingGoal.HOME.title)
+        ui.text("8 hr a day is 183 waking days a year.")
         ui.click("Continue")
-        ui.text("8 hr a day is 122 full days a year.")
+        ui.click(OnboardingGoal.HOME.title)
         ui.click("Back")
+        ui.text("8 hr a day is 183 waking days a year.")
+        ui.click("Continue")
         ui.click(OnboardingGoal.HOME.title)
         ui.click(OnboardingGoal.FEEDS.title)
-        ui.click(OnboardingGoal.LIMITS.title)
+        assertFalse("The goals offer no way out but going on", ui.hasText("Not now"))
         ui.click("Continue")
-        ui.click("Not now")
-        ui.awaitPage("Home")
+        leaveFeedsGoal()
+        ui.awaitPage("Settings")
+        ui.click("Home")
+        awaitHomeWithoutHomeGoal()
         assertEquals("An unticked goal is not kept", OnboardingGoal.FEEDS, store.state.value.onboardingGoal)
-        assertEquals("Not now offers no other goal either", emptyList<OnboardingGoal>(), store.state.value.nextGoals)
-        // Home shows as soon as no setup screen is left; the finished flag is saved a moment later.
-        ui.await("First run is marked finished") { store.state.value.onboarded }
+        assertEquals(emptyList<OnboardingGoal>(), store.state.value.nextGoals)
+        assertTrue(store.state.value.onboarded)
         assertEquals(all, store.state.value.setupSeen)
     }
 
-    @Test fun otherChosenGoalsWaitOnAListBackOnHome() = withSetup(false) { _ ->
+    @Test fun tickedGoalsRunOneAfterAnother() = withSetup(false) { _ ->
         val granted = FocusPermissions(context).snapshot().setupPermissions(false,
             runBlocking { QuietController.get(context).refresh().accessGranted })
         assertTrue(runBlocking { store.update { it.copy(onboardingGoal = null, onboarded = false,
             setupSeen = emptySet(), setupGranted = emptySet()) } })
         guessHours("4 hours")
-        ui.click(OnboardingGoal.BLOCK_APPS.title)
-        ui.click(OnboardingGoal.FEEDS.title)
-        ui.click(OnboardingGoal.LIMITS.title)
         ui.click("Continue")
-        ui.click(OnboardingGoal.BLOCK_APPS.action)
-        ui.text("Apps blocked by Focus")
-        assertEquals("The rest waits in the order picked", listOf(OnboardingGoal.FEEDS, OnboardingGoal.LIMITS), store.state.value.nextGoals)
-        assertFalse("Nothing is offered while the first goal is open", ui.hasText("Next on your list"))
-        ui.click("Back")
-        ui.text("Focus switch")
-        ui.click("Back")
-        ui.awaitPage("Settings")
-        ui.click("Home")
-        ui.text("Next on your list")
-        assertFalse("The launcher behind the list is not exposed to accessibility", ui.isPage("Home"))
-        ui.text(OnboardingGoal.FEEDS.title)
+        ui.click(OnboardingGoal.BLOCK_APPS.title)
         ui.click(OnboardingGoal.LIMITS.title)
+        ui.click(OnboardingGoal.FEEDS.title)
+        ui.click("Continue")
+        // The access every ticked goal needs comes first, then the goals in the order ticked, Limit app time last.
         for (step in OnboardingGoal.LIMITS.permissions.filterNot { it in granted }) {
             ui.text(titles.getValue(step))
             ui.click("Not now")
         }
+        ui.text("Apps blocked by Focus")
+        assertEquals(listOf(OnboardingGoal.FEEDS, OnboardingGoal.LIMITS), store.state.value.nextGoals)
+        ui.click("Back")
+        ui.text("Focus switch")
+        ui.click("Back")
+        leaveFeedsGoal()
         ui.awaitPage("Detox")
-        assertEquals("Any goal on the list can go next", listOf(OnboardingGoal.FEEDS), store.state.value.nextGoals)
+        assertEquals(emptyList<OnboardingGoal>(), store.state.value.nextGoals)
         assertTrue(store.state.value.onboarded)
         assertEquals(all, store.state.value.setupSeen)
-        ui.click("Home")
-        ui.text("Next on your list")
-        ui.click("Not now")
-        ui.awaitPage("Home")
-        assertEquals(emptyList<OnboardingGoal>(), store.state.value.nextGoals)
         assertFalse(store.state.value.focusConsent)
     }
 
@@ -283,7 +295,7 @@ class OnboardingUiTest {
 
     @Test fun lostAccessKeepsTheCurrentScreenAndRecoveryRemainsAvailable() = withSetup(true) { scenario ->
         ui.awaitPage("Home")
-        ui.navigate("Settings")
+        ui.navigate("Home settings")
         ui.click("Focus switch")
         ui.click("Block selected apps")
         ui.text("Time for other things")
@@ -292,30 +304,22 @@ class OnboardingUiTest {
         ui.control("Choose apps")
         ui.click("Back")
         scenario.recreate()
-        ui.awaitPage("Settings")
+        ui.awaitPage("Home settings")
         assertFalse("Access loss does not replace the user's screen on resume", ui.hasText("Permission setup screen"))
         assertFalse(store.state.value.focusConsent)
     }
 
-    @Test fun allPermissionScreensRenderInBothAppearancesWithoutOpeningSettings() = withSetup(false) { scenario ->
+    @Test fun allPermissionScreensRenderWithoutOpeningSettings() = withSetup(false) { scenario ->
         lateinit var originalConfiguration: Configuration
         lateinit var originalMetrics: DisplayMetrics
         scenario.onActivity {
             originalConfiguration = Configuration(it.resources.configuration)
             originalMetrics = DisplayMetrics().also { metrics -> metrics.setTo(it.resources.displayMetrics) }
         }
-        fun render(step: SetupPermission, appearance: Appearance) {
+        fun render(step: SetupPermission) {
             val drawn = CountDownLatch(1)
             scenario.onActivity { activity ->
-                val palette = if (appearance == Appearance.DARK) Palette(Color.Black, Color.White)
-                    else Palette(Color.White, Color.Black)
-                @Suppress("DEPRECATION")
-                activity.window.statusBarColor = palette.paper.toArgb()
-                @Suppress("DEPRECATION")
-                activity.window.navigationBarColor = palette.paper.toArgb()
-                val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-                bars.isAppearanceLightStatusBars = appearance == Appearance.LIGHT
-                bars.isAppearanceLightNavigationBars = appearance == Appearance.LIGHT
+                val palette = Palette(Color.Black, Color.White)
                 activity.setContent {
                     CompositionLocalProvider(LocalPalette provides palette) {
                         Box(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -326,7 +330,7 @@ class OnboardingUiTest {
                     // Captures read the display. Wait for the frame that holds this screen, then one more
                     // so the display has taken it.
                     val view = LocalView.current
-                    DisposableEffect(step, appearance) {
+                    DisposableEffect(step) {
                         view.viewTreeObserver.registerFrameCommitCallback {
                             view.post {
                                 view.viewTreeObserver.registerFrameCommitCallback { drawn.countDown() }
@@ -340,13 +344,11 @@ class OnboardingUiTest {
             assertTrue("The setup screen is drawn before it is captured", drawn.await(5, TimeUnit.SECONDS))
         }
         try {
-            for (appearance in Appearance.entries) {
-                for (step in SetupPermission.entries) {
-                    render(step, appearance)
-                    ui.text(titles.getValue(step))
-                    assertTrue(ui.control("Not now").isEnabled)
-                    ui.capture(scenario, "setup-${step.name.lowercase()}-${appearance.name.lowercase()}", appearance)
-                }
+            for (step in SetupPermission.entries) {
+                render(step)
+                ui.text(titles.getValue(step))
+                assertTrue(ui.control("Not now").isEnabled)
+                ui.capture(scenario, "setup-${step.name.lowercase()}")
             }
             scenario.onActivity {
                 val largeText = Configuration(originalConfiguration).apply { fontScale = 2f }
@@ -354,10 +356,10 @@ class OnboardingUiTest {
                 it.resources.updateConfiguration(largeText, originalMetrics)
                 it.window.decorView.dispatchConfigurationChanged(largeText)
             }
-            render(SetupPermission.APP_LIMITS, Appearance.LIGHT)
+            render(SetupPermission.APP_LIMITS)
             ui.control("I agree · Open system settings")
             assertTrue(ui.control("Not now").isEnabled)
-            ui.capture(scenario, "setup-limits-light-font200", Appearance.LIGHT)
+            ui.capture(scenario, "setup-limits-font200")
         } finally {
             scenario.onActivity {
                 @Suppress("DEPRECATION")

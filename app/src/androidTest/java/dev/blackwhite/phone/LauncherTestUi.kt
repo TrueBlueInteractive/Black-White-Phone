@@ -26,7 +26,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
-import dev.blackwhite.phone.domain.Appearance
 import dev.blackwhite.phone.domain.AppTarget
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.domain.OnboardingGoal
@@ -207,7 +206,6 @@ internal class LauncherTestUi {
             }
             if (current == "Home" && next == "Apps") homeAction("Open apps")
             else {
-                if (next == "Permissions") expandGroup("More")
                 click(if (next == "Home settings") "Home screen" else next, useTouch = useTouch)
             }
             awaitPage(next)
@@ -423,7 +421,7 @@ internal class LauncherTestUi {
         instrumentation.sendStatus(0, Bundle().apply { putString("launcher_readiness_failure", directory.absolutePath) })
     }
 
-    fun capture(scenario: ActivityScenario<MainActivity>, name: String, expected: Appearance) {
+    fun capture(scenario: ActivityScenario<MainActivity>, name: String) {
         instrumentation.waitForIdleSync()
         val ui = automation
         ui.waitForIdle(500, 10_000)
@@ -434,7 +432,7 @@ internal class LauncherTestUi {
         var bounds = Rect()
         val metadata = JSONObject().put("capturedAtMillis", System.currentTimeMillis())
             .put("model", Build.MODEL).put("sdk", Build.VERSION.SDK_INT)
-            .put("package", instrumentation.targetContext.packageName).put("appearance", expected.name)
+            .put("package", instrumentation.targetContext.packageName)
             .put("accessibleTextNodes", textNodes)
         scenario.onActivity { activity ->
             val view = activity.window.decorView
@@ -490,7 +488,7 @@ internal class LauncherTestUi {
                 instrumentation.sendStatus(0, Bundle().apply { putString("launcher_smoke_$name", imageFile.absolutePath) })
                 assertTrue("UI needs visible ink and paper, not a blank frame", black > 100 && white > 100)
                 assertTrue("App content contains colored pixels ($colored of $pixels)", colored <= pixels / 1000)
-                assertTrue("Appearance must invert the dominant paper color", if (expected == Appearance.DARK) black > white else white > black)
+                assertTrue("The app paints white on black", black > white)
             } finally {
                 if (content !== screenshot) content.recycle()
             }

@@ -31,7 +31,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.blackwhite.phone.data.SettingsStore
 import dev.blackwhite.phone.domain.AppRule
 import dev.blackwhite.phone.domain.AppTarget
-import dev.blackwhite.phone.domain.Appearance
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.domain.HomeAction
 import dev.blackwhite.phone.domain.SwipeDirection
@@ -100,7 +99,7 @@ class LauncherFlowsTest {
         ui.awaitPage("Home")
         assertEquals("Leaving the editor keeps both selected apps", chosen, store.state.value.favorites)
         targets.take(2).forEach { ui.text("${it.label}: ${it.componentString}") }
-        ui.capture(scenario, "flows-duplicate-favorites", Appearance.DARK)
+        ui.capture(scenario, "flows-duplicate-favorites")
         scenario.recreate()
         targets.take(2).forEach { ui.text("${it.label}: ${it.componentString}") }
         assertEquals(chosen, store.state.value.favorites)
@@ -202,9 +201,6 @@ class LauncherFlowsTest {
         ui.await("Disabling both cells removes the unused rule") { fixturePackage !in store.state.value.rules }
         assertEquals("Removing controls preserves the other app rules", rulesBefore, store.state.value.rules)
         ui.navigate("Detox")
-        assertFalse("Schedules have moved out of Detox", ui.hasText("Schedules"))
-        ui.navigate("Settings")
-        ui.expandGroup("More")
         val existingScheduleIds = store.state.value.schedules.map { it.id }.toSet()
         ui.expandGroup("Schedules")
         ui.click("Create schedule")
@@ -223,7 +219,7 @@ class LauncherFlowsTest {
         setScheduleTime(scenario, "End time", 7, 0)
         ui.click("Save schedule")
         ui.await("Overnight schedule is saved") { store.state.value.schedules.any { it.id !in existingScheduleIds } }
-        ui.awaitPage("Settings")
+        ui.awaitPage("Detox")
         val schedule = store.state.value.schedules.single { it.id !in existingScheduleIds }
         assertEquals("UI smoke overnight", schedule.name)
         assertEquals(setOf(1), schedule.weekdays)
@@ -527,7 +523,7 @@ class LauncherFlowsTest {
         assertTrue(runBlocking { store.update { it.copy(favorites = preview.take(3).map { app -> app.componentString }.toSet()) } })
         ui.navigate("Home")
         preview.take(3).forEach { ui.text("${it.label}: ${it.componentString}") }
-        ui.capture(scenario, "quiet-home-real-apps", Appearance.DARK)
+        ui.capture(scenario, "quiet-home-real-apps")
     }
 
     private fun withFixture(captureFailure: Boolean = true,
@@ -536,7 +532,7 @@ class LauncherFlowsTest {
         val targets = runBlocking { AppCatalog(instrumentation.targetContext).load().filter { it.packageName == fixturePackage } }
         assertTrue("Install :test-target:installDebug before running flows", targets.size >= 3)
         try {
-            assertTrue(runBlocking { store.update { it.withSetupHandled().copy(onboarded = true, appearance = Appearance.DARK, favorites = emptySet(), hiddenApps = emptySet(),
+            assertTrue(runBlocking { store.update { it.withSetupHandled().copy(onboarded = true, favorites = emptySet(), hiddenApps = emptySet(),
                 rules = it.rules - fixturePackage,
                 schedules = it.schedules.map { schedule -> if (fixturePackage in schedule.packages) schedule.copy(enabled = false) else schedule }) } })
             ActivityScenario.launch(MainActivity::class.java).use {

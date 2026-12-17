@@ -1,6 +1,6 @@
 # Onboarding illustrations
 
-Generated on 22 October 2026 using the built-in OpenAI image-generation tool. Four distinct transparent PNGs replace the original shared phone image. The originals are copied unchanged into Android resources; Compose displays them in grayscale and reverses RGB in light appearance, preserving alpha. They are decorative to screen readers because the nearby text carries their meaning.
+Generated on 22 October 2026 using the built-in OpenAI image-generation tool. Four distinct transparent PNGs replace the original shared phone image. The originals are copied unchanged into Android resources; Compose displays them in grayscale. They are decorative to screen readers because the nearby text carries their meaning.
 
 ## Home
 

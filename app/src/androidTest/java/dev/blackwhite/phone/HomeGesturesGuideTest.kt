@@ -87,9 +87,8 @@ class HomeGesturesGuideTest {
         }
     }
 
-    @Test fun guideRendersBothAppearancesAndPausesMotionWithLargeTextFallback() {
+    @Test fun guideRendersAndPausesMotionWithLargeTextFallback() {
         val before = store.state.value
-        val appearance = mutableStateOf(Appearance.DARK)
         val active = mutableStateOf(true)
         try {
             assertTrue(runBlocking { store.update { it.withSetupHandled() } })
@@ -107,7 +106,7 @@ class HomeGesturesGuideTest {
                     gravity = activity.window.attributes.gravity
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     activity.setContent {
-                        val palette = if (appearance.value == Appearance.DARK) Palette(Color.Black, Color.White) else Palette(Color.White, Color.Black)
+                        val palette = Palette(Color.Black, Color.White)
                         CompositionLocalProvider(LocalPalette provides palette) {
                             Box(Modifier.fillMaxSize().background(palette.paper).systemBarsPadding()) {
                                 HomeGesturesGuide(LauncherSettings(), emptyList(), active.value, onDismiss = {})
@@ -117,7 +116,7 @@ class HomeGesturesGuideTest {
                 }
                 try {
                     directions.forEach { ui.text(it) }
-                    ui.capture(scenario, "home-swipes-dark", Appearance.DARK)
+                    ui.capture(scenario, "home-swipes")
                     val region = Rect().also(ui.text("Home swipe guide")::getBoundsInScreen)
                     if (ValueAnimator.areAnimatorsEnabled()) {
                         val first = pixels(region)
@@ -138,8 +137,7 @@ class HomeGesturesGuideTest {
                     }
                     Thread.sleep(350)
                     assertArrayEquals("Backgrounded motion is static", stopped, pixels(region))
-                    scenario.onActivity { appearance.value = Appearance.LIGHT }
-                    ui.capture(scenario, "home-swipes-light-static", Appearance.LIGHT)
+                    ui.capture(scenario, "home-swipes-static")
                     scenario.onActivity { activity ->
                         @Suppress("DEPRECATION")
                         activity.resources.updateConfiguration(Configuration(configuration).apply { fontScale = 2f }, metrics)
@@ -150,10 +148,10 @@ class HomeGesturesGuideTest {
                         }
                     }
                     ui.automation.waitForIdle(500, 5_000)
-                    ui.capture(scenario, "home-swipes-compact-font200-top", Appearance.LIGHT)
+                    ui.capture(scenario, "home-swipes-compact-font200-top")
                     directions.forEach(::reachText)
                     assertTrue("Dismissal remains available with large text", ui.control("Got it").isEnabled)
-                    ui.capture(scenario, "home-swipes-compact-font200-bottom", Appearance.LIGHT)
+                    ui.capture(scenario, "home-swipes-compact-font200-bottom")
                 } finally {
                     scenario.onActivity { activity ->
                         @Suppress("DEPRECATION")

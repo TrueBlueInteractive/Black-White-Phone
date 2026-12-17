@@ -53,15 +53,17 @@ class SetupTest {
         assertEquals(emptySet<SetupPermission>(), OnboardingGoal.BLOCK_APPS.permissions)
         assertEquals(listOf(SetupPermission.USAGE, SetupPermission.APP_LIMITS), OnboardingGoal.LIMITS.permissions.toList())
         assertEquals(setOf(SetupPermission.HOME), OnboardingGoal.HOME.permissions)
-        for (goal in OnboardingGoal.entries) {
-            assertEquals(all, goal.permissions + goal.skippedPermissions)
-            var seen = goal.skippedPermissions
-            val asked = generateSequence { nextSetupPermission(seen, emptySet(), emptySet())?.also { seen = seen + it } }.toList()
-            assertEquals(goal.permissions.sortedBy { it.ordinal }, asked)
+        fun asked(goals: List<OnboardingGoal>): List<SetupPermission> {
+            var seen = skippedPermissions(goals)
+            return generateSequence { nextSetupPermission(seen, emptySet(), emptySet())?.also { seen = seen + it } }.toList()
         }
+        for (goal in OnboardingGoal.entries) assertEquals(goal.permissions.sortedBy { it.ordinal }, asked(listOf(goal)))
+        // Ticked together, the goals' access is asked once each, in the usual order.
+        assertEquals(listOf(SetupPermission.HOME, SetupPermission.USAGE, SetupPermission.APP_LIMITS),
+            asked(listOf(OnboardingGoal.LIMITS, OnboardingGoal.FEEDS, OnboardingGoal.HOME)))
     }
 
-    @Test fun `time a day adds up to whole days a year`() {
-        assertEquals(listOf(30, 61, 91, 122, 79), listOf(120, 240, 360, 480, 312).map(::fullDaysPerYear))
+    @Test fun `time a day adds up to waking days a year`() {
+        assertEquals(listOf(46, 91, 114, 137, 183), listOf(120, 240, 300, 360, 480).map(::wakingDaysPerYear))
     }
 }

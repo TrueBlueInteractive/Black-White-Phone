@@ -7,6 +7,8 @@ package dev.blackwhite.phone.data
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.UserManager
 import dev.blackwhite.phone.domain.RecordedUsageStat
 import dev.blackwhite.phone.domain.UsagePeriod
@@ -16,6 +18,7 @@ import dev.blackwhite.phone.platform.RecordedUsageEvent
 import dev.blackwhite.phone.platform.UsageEventKind
 import dev.blackwhite.phone.platform.UsageEventReducer
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,6 +84,24 @@ class UsageRepository(context: Context) {
                 else -> null
             },
         )
+    }
+
+    /**
+     * Phone time a day over the last seven whole days: the time apps were on screen, leaving out the Home screen app,
+     * this app and the system UI. Null without Usage access or records.
+     */
+    suspend fun averageDailyMillis(): Long? = withContext(Dispatchers.IO) {
+        if (!FocusPermissions.hasUsageAccess(context) || context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return@withContext null
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val from = today.minusDays(7).atStartOfDay(zone).toInstant().toEpochMilli()
+        val until = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        // Read from a day earlier, so an app already open when the week starts counts from its start.
+        val events = readEvents(today.minusDays(8).atStartOfDay(zone).toInstant().toEpochMilli(), until)
+            ?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val home = context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        UsageEventReducer.reduce(events, from, until, zone).averageDailyMillis(setOfNotNull(home, context.packageName, "com.android.systemui"))
     }
 
     suspend fun todayUsage(packageName: String): Long? = todayReading(packageName)?.millis

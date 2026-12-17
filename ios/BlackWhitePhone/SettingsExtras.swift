@@ -48,51 +48,65 @@ struct PermissionsScreen: View {
 }
 
 struct RecommendRow: View {
+    let label: String
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .body) private var size = 18.0
 
+    private static let pitch = "I recommend Black&White Phone™. It blocks Reels and Shorts, and it is free and open source."
+
     var body: some View {
         if let url = URL(string: "https://trueblueinteractive.com/black-white-phone/") {
-            ShareLink(item: url, subject: Text("Black&White Phone"), message: Text("Black&White Phone")) {
-                HStack(spacing: 12) {
-                    Text("Recommend to a friend")
-                        .font(.system(size: size))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14))
-                        .foregroundStyle(BWPalette(scheme: scheme).muted)
-                }
-                .padding(8)
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            ShareLink(item: url, subject: Text("Black&White Phone"), message: Text(Self.pitch)) { row }
+                .buttonStyle(.plain)
         }
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.system(size: size))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14))
+                .foregroundStyle(BWPalette(scheme: scheme).muted)
+        }
+        .padding(8)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 }
 
-// Optional tips through Apple's In-App Purchase. A tip unlocks nothing: each one is a consumable that is
-// finished as soon as it is paid. Until the products exist in App Store Connect the list stays empty.
+// Support asks three questions in turn: a tip, a public post so others find the app, then an email with a request or bug. Tips go through Apple's In-App Purchase and unlock nothing:
+// each one is a consumable that is finished as soon as it is paid. Until the products exist in App Store
+// Connect the page opens on the second question. There is no App Store review link yet.
 struct SupportScreen: View {
     /// Consumables to create in App Store Connect. Google Play uses the same ids.
     static let productIDs = ["tip_small", "tip_medium", "tip_large"]
 
     @Environment(\.purchase) private var purchase
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var tips: [Product]?
     @State private var thanked = false
+    @State private var step = 0
 
     var body: some View {
-        BWPage(title: "Support this project") {
-            BWCopy("Black&White Phone is free and open source. A tip keeps it going and unlocks nothing.")
-            if let tips {
-                if tips.isEmpty { BWCopy("Tips are not available in this build.") }
+        let current = tips?.isEmpty == true ? max(step, 1) : step
+        // Nothing shows while the App Store is being asked.
+        BWPage(title: tips == nil ? nil : ["Donate?", "Help others detox?", "Request a feature?"][current]) {
+            if current == 2 {
+                BWRow("Request a feature / report a bug") { openURL(URL(string: "mailto:contact@trueblueinteractive.com")!) }
+                BWRow("Not now") { dismiss() }
+            } else if current == 1 {
+                if thanked { BWCopy("Thank you.") }
+                RecommendRow(label: "Share on social media")
+                BWRow("Not now") { step = 2 }
+            } else if let tips {
                 ForEach(tips) { tip in
                     BWRow(tip.displayName, detail: tip.displayPrice) { Task { await give(tip) } }
                 }
-            } else {
-                BWCopy("Loading…")
+                BWRow("Maybe next time") { step = 1 }
             }
-            if thanked { BWCopy("Thank you.") }
         }
         .task {
             tips = ((try? await Product.products(for: Self.productIDs)) ?? []).sorted { $0.price < $1.price }
@@ -103,5 +117,6 @@ struct SupportScreen: View {
         guard case .success(.verified(let transaction))? = try? await purchase(tip) else { return }
         await transaction.finish()
         thanked = true
+        step = 1
     }
 }

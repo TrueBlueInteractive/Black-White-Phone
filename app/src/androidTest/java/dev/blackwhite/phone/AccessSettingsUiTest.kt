@@ -86,7 +86,7 @@ class AccessSettingsUiTest {
                             ui.click("Not now")
                             ui.awaitPage("Home")
                             if (route == 2) assertTrue(runBlocking { store.update { it.copy(focusSwitchDnd = false) } })
-                            ui.navigate("Settings")
+                            ui.navigate("Home settings")
                             ui.click("Focus switch")
                             if (route == 1) {
                                 ui.click("Enabled", useTouch = true)

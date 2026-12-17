@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,37 +39,37 @@ import androidx.compose.ui.unit.dp
 import dev.blackwhite.phone.R
 import dev.blackwhite.phone.domain.OnboardingGoal
 import dev.blackwhite.phone.domain.SetupPermission
-import dev.blackwhite.phone.domain.fullDaysPerYear
+import dev.blackwhite.phone.domain.wakingDaysPerYear
 import dev.blackwhite.phone.platform.PermissionStatus
 import kotlin.math.roundToInt
 
-private enum class IntroStep { USAGE, GOAL, RESULT }
+private enum class IntroStep { USAGE, RESULT, GOAL }
 
 /**
- * First run: how long, what for, and what it adds up to. The time is [measured] (minutes a day, from
+ * First run: how long, what it adds up to, and what for. The time is [measured] (minutes a day, from
  * Android's own records) once the person allows Usage access, and their own guess when they do not.
- * [onFinish] gets the chosen goals in the order picked, and whether to start on the first one now.
+ * [onFinish] gets the chosen goals in the order picked.
  */
 @Composable
 fun OnboardingIntro(busy: Boolean, usageAccess: Boolean, measured: Int?, loading: Boolean,
-    onAllowUsage: () -> Unit, onFinish: (List<OnboardingGoal>, Boolean) -> Unit) {
+    onAllowUsage: () -> Unit, onFinish: (List<OnboardingGoal>) -> Unit) {
     var step by rememberSaveable { mutableStateOf(IntroStep.USAGE) }
     var guessing by rememberSaveable { mutableStateOf(false) }
     var hours by rememberSaveable { mutableIntStateOf(4) }
     var goals by rememberSaveable { mutableStateOf(listOf<OnboardingGoal>()) }
-    // A measured time leaves nothing to ask, so the goals become the first page.
-    LaunchedEffect(measured) { if (measured != null && step == IntroStep.USAGE) step = IntroStep.GOAL }
+    // A measured time leaves nothing to ask, so its answer becomes the first page.
+    LaunchedEffect(measured) { if (measured != null && step == IntroStep.USAGE) step = IntroStep.RESULT }
     val asking = step == IntroStep.USAGE && !usageAccess && !guessing
     val canGoBack = when (step) {
         IntroStep.USAGE -> guessing && !usageAccess
-        IntroStep.GOAL -> measured == null
-        IntroStep.RESULT -> true
+        IntroStep.RESULT -> measured == null
+        IntroStep.GOAL -> true
     }
     val back = {
         when (step) {
             IntroStep.USAGE -> guessing = false
-            IntroStep.GOAL -> step = IntroStep.USAGE
-            IntroStep.RESULT -> step = IntroStep.GOAL
+            IntroStep.RESULT -> step = IntroStep.USAGE
+            IntroStep.GOAL -> step = IntroStep.RESULT
         }
     }
     BackHandler(enabled = canGoBack, onBack = back)
@@ -79,7 +78,7 @@ fun OnboardingIntro(busy: Boolean, usageAccess: Boolean, measured: Int?, loading
         if (canGoBack) BackToolbar("Back", back) else Spacer(Modifier.height(48.dp))
         CenteredBody(step) {
             when (step) {
-                // Nothing shows while Android's records are being read: the goals follow at once.
+                // Nothing shows while Android's records are being read: the answer follows at once.
                 IntroStep.USAGE -> if (!usageAccess || !loading && measured == null) {
                     Copy("How long are you on your phone each day?", Modifier.padding(8.dp).semantics { heading() },
                         size = 26, weight = FontWeight.Medium)
@@ -87,7 +86,7 @@ fun OnboardingIntro(busy: Boolean, usageAccess: Boolean, measured: Int?, loading
                     else listOf(2, 4, 6, 8).forEach { choice ->
                         TextRow(if (choice == 8) "8 or more" else "$choice hours") {
                             hours = choice
-                            step = IntroStep.GOAL
+                            step = IntroStep.RESULT
                         }
                     }
                 }
@@ -109,30 +108,37 @@ fun OnboardingIntro(busy: Boolean, usageAccess: Boolean, measured: Int?, loading
                     Action("Show my real number", Modifier.fillMaxWidth(), selected = true, onClick = onAllowUsage)
                     Action("Guess instead", Modifier.fillMaxWidth()) { guessing = true }
                 }
+                step == IntroStep.RESULT -> Action("Continue", Modifier.fillMaxWidth(), selected = true) { step = IntroStep.GOAL }
                 // Continue keeps its place and shows once a goal is ticked, so nothing has to explain a disabled button.
-                step == IntroStep.GOAL -> Action("Continue", Modifier.fillMaxWidth().alpha(if (goals.isEmpty()) 0f else 1f),
-                    selected = true, enabled = goals.isNotEmpty()) { step = IntroStep.RESULT }
-                step == IntroStep.RESULT -> {
-                    Action(goals.first().action, Modifier.fillMaxWidth(), selected = true, enabled = !busy) { onFinish(goals, true) }
-                    Action("Not now", Modifier.fillMaxWidth(), enabled = !busy) { onFinish(goals, false) }
-                }
+                else -> Action("Continue", Modifier.fillMaxWidth().alpha(if (goals.isEmpty()) 0f else 1f),
+                    selected = true, enabled = goals.isNotEmpty() && !busy) { onFinish(goals) }
             }
         }
     }
 }
 
-/** The goals left from first run, shown once the person is back on Home. Picking one starts it. */
+/** Every goal, shown when the app is opened without being the Home screen; picking one starts it. [action] is the one other way out. */
 @Composable
-fun GoalListScreen(goals: List<OnboardingGoal>, busy: Boolean, onStart: (OnboardingGoal) -> Unit, onSkip: () -> Unit) {
-    BackHandler(enabled = !busy, onBack = onSkip)
-    Column(Modifier.fillMaxSize().background(LocalPalette.current.paper).pointerInput(Unit) { detectTapGestures { } }
-        .semantics { contentDescription = "Setup screen" }) {
-        CenteredBody(goals) {
-            Copy("Next on your list", Modifier.padding(8.dp).semantics { heading() }, size = 26, weight = FontWeight.Medium)
-            goals.forEach { goal -> TextRow(goal.title, enabled = !busy) { onStart(goal) } }
+fun GoalListScreen(title: String, goals: List<OnboardingGoal>, busy: Boolean, onStart: (OnboardingGoal) -> Unit,
+    action: String, onAction: () -> Unit, onBack: () -> Unit = onAction) {
+    QuestionScreen(title, onBack, Modifier.semantics { contentDescription = "Setup screen" }, backButton = false, busy = busy,
+        action = { Action(action, Modifier.fillMaxWidth(), enabled = !busy, onClick = onAction) }) {
+        goals.forEach { goal -> TextRow(goal.title, enabled = !busy) { onStart(goal) } }
+    }
+}
+
+/** A full-screen question: its heading and [choices] centered, [action] fixed below, and Back on top unless [backButton] is off. */
+@Composable
+fun QuestionScreen(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, backButton: Boolean = true, busy: Boolean = false,
+    action: @Composable ColumnScope.() -> Unit, choices: @Composable ColumnScope.() -> Unit) {
+    BackHandler(enabled = !busy, onBack = onBack)
+    Column(modifier.fillMaxSize().background(LocalPalette.current.paper).pointerInput(Unit) { detectTapGestures { } }) {
+        if (backButton) BackToolbar("Back", onBack)
+        CenteredBody(title) {
+            Copy(title, Modifier.padding(8.dp).semantics { heading() }, size = 26, weight = FontWeight.Medium)
+            choices()
         }
-        Action("Not now", Modifier.contentMargins().align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
-            enabled = !busy, onClick = onSkip)
+        Column(Modifier.contentMargins().align(Alignment.CenterHorizontally).padding(bottom = 12.dp), content = action)
     }
 }
 
@@ -173,14 +179,14 @@ private fun GoalRow(goal: OnboardingGoal, picked: Boolean, onToggle: () -> Unit)
  */
 @Composable
 private fun UsageResult(minutesPerDay: Int) {
-    val days = fullDaysPerYear(minutesPerDay)
+    val days = wakingDaysPerYear(minutesPerDay)
     val daily = duration(minutesPerDay * 60_000L)
     val counted = remember { Animatable(0f) }
     LaunchedEffect(days) { counted.animateTo(days.toFloat(), tween(1600, easing = EaseOutCubic)) }
-    Column(Modifier.clearAndSetSemantics { contentDescription = "$daily a day is $days full days a year." }) {
+    Column(Modifier.clearAndSetSemantics { contentDescription = "$daily a day is $days waking days a year." }) {
         Copy("$daily a day is", Modifier.padding(8.dp), size = 18)
         Copy(counted.value.roundToInt().toString(), Modifier.padding(horizontal = 8.dp), size = 72, weight = FontWeight.Medium)
-        Copy("full days a year", Modifier.padding(8.dp), size = 26, weight = FontWeight.Medium)
+        Copy("waking days a year", Modifier.padding(8.dp), size = 26, weight = FontWeight.Medium)
     }
 }
 
@@ -250,12 +256,6 @@ internal fun PermissionSetupScreen(title: String, purpose: String, instruction: 
         Column(Modifier.weight(1f).contentMargins().align(Alignment.CenterHorizontally)
             .verticalScroll(scroll).padding(vertical = 12.dp)) {
             val imageColors = ColorMatrix().apply { setToSaturation(0f) }
-            if (palette.paper == Color.White) imageColors *= ColorMatrix(floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
-                0f, 0f, 0f, 1f, 0f,
-            ))
             Image(painterResource(illustration), contentDescription = null,
                 modifier = Modifier.fillMaxWidth().height(180.dp), colorFilter = ColorFilter.colorMatrix(imageColors))
             Copy(title, Modifier.padding(8.dp).semantics { heading() }, size = 26, weight = FontWeight.Medium)

@@ -58,7 +58,7 @@ class AppManagementIntentTest {
 
         assertTrue(access.openAppInfo(activity, selectedPackage))
         assertTrue(access.requestUninstall(activity, selectedPackage))
-        assertTrue(access.requestUninstall(activity))
+        assertTrue(access.requestUninstall(activity, context.packageName))
 
         assertEquals(listOf(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Intent.ACTION_DELETE, Intent.ACTION_DELETE),
             intents.map { it.action })

@@ -114,15 +114,14 @@ class BackNavigationLayoutTest {
                     ui.click("Settings")
                     ui.awaitPage("Settings")
                     checkBack("Apps", "Settings")
-                    if (AccessibilityNodeInfoCompat.wrap(ui.control("More")).stateDescription?.toString() == "Expanded") ui.click("More")
-                    val settingsRows = listOf("Detox", "Focus switch", "Home screen", "Dark mode",
-                        "Block infinite feeds", "Black & white everything", "More")
+                    val settingsRows = listOf("Detox", "Home screen", "Block infinite feeds",
+                        "Black & white everything", "Permissions", "Support this project", "Privacy and help")
                         .map { checkRow(it, "Settings $it") }
                     assertEquals("Settings starts at the same height as search", contentTop, settingsRows.first().top)
-                    settingsRows.filterIndexed { index, _ -> index != 4 }.forEach {
+                    settingsRows.filterIndexed { index, _ -> index != 2 }.forEach {
                         assertEquals("Plain settings items match the app-row height", appBounds.height(), it.height())
                     }
-                    assertTrue("The feed permission detail can grow without reducing its touch target", settingsRows[4].height() >= appBounds.height())
+                    assertTrue("The feed permission detail can grow without reducing its touch target", settingsRows[2].height() >= appBounds.height())
                     settingsRows.zipWithNext().forEach { (previous, next) ->
                         assertEquals("Settings items have no additional vertical gap", previous.bottom, next.top)
                     }
@@ -147,6 +146,7 @@ class BackNavigationLayoutTest {
                     ui.awaitPage("Settings")
                     checkBack("Apps", "Settings after wallpaper preview")
 
+                    ui.navigate("Home settings")
                     ui.click("Focus switch")
                     ui.control("Switch position")
                     checkBack("Back", "Do Not Disturb")
@@ -168,11 +168,11 @@ class BackNavigationLayoutTest {
                     ui.control("Switch position")
                     checkBack("Back", "Interruptions after calibration")
                     ui.click("Back")
-                    ui.awaitPage("Settings")
+                    ui.awaitPage("Home settings")
 
                     ui.navigate("Home settings")
                     checkBack("Settings", "Home settings")
-                    val homeRows = listOf("Favorites", "Hidden apps", "Change default home", "Swipe left", "Swipe right", "Swipe up", "Swipe down")
+                    val homeRows = listOf("Favorites", "Focus switch", "Hidden apps", "Change default home", "Swipe left", "Swipe right", "Swipe up", "Swipe down")
                         .map { checkRow(it, "Home settings item") }
                     assertEquals("Home settings start at the shared content top", contentTop, homeRows.first().top)
                     assertEquals("Plain Home settings items match the app-row height", appBounds.height(), homeRows.first().height())

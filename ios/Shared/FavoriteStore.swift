@@ -5,11 +5,6 @@
 import Foundation
 
 enum FavoriteStore {
-    enum Appearance: String {
-        case light
-        case dark
-    }
-
     static let widgetKind = "FavoritesWidget"
 
     private static var sharedDirectory: URL? {
@@ -50,22 +45,5 @@ enum FavoriteStore {
 
     static func visibleFavorites(in directory: URL? = sharedDirectory) -> [Favorite] {
         load(in: directory).filter(\.isOnHome)
-    }
-
-    static func loadAppearance(in directory: URL? = sharedDirectory) -> Appearance {
-        guard let file = directory?.appendingPathComponent("appearance.txt"),
-              let rawValue = try? String(contentsOf: file, encoding: .utf8) else { return .dark }
-        return Appearance(rawValue: rawValue) ?? .dark
-    }
-
-    static func saveAppearance(_ appearance: Appearance, in directory: URL? = sharedDirectory) -> Bool {
-        guard let file = directory?.appendingPathComponent("appearance.txt") else { return false }
-
-        do {
-            try appearance.rawValue.write(to: file, atomically: true, encoding: .utf8)
-            return true
-        } catch {
-            return false
-        }
     }
 }

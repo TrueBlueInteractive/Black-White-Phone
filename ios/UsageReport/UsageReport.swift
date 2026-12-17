@@ -150,7 +150,7 @@ private struct WeeklyUsageView: View {
     }
 }
 
-// First launch: last week's daily average as full days a year. Nil until Screen Time has a full week.
+// First launch: last week's daily average as waking days a year. Nil until Screen Time has a full week.
 private struct YearSumScene: DeviceActivityReportScene {
     let context: DeviceActivityReport.Context = .yearSum
     let content: (TimeInterval?) -> YearSumView

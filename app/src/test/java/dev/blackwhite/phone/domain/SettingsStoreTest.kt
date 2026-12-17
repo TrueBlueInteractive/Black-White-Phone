@@ -256,12 +256,12 @@ class SettingsStoreTest {
         assertEquals(expected.copy(onboardingGoal = null, nextGoals = emptyList()), restored.state.value)
     }
 
-    @Test fun `favorites appearance and focus rules survive a fresh store`() = runBlocking {
+    @Test fun `favorites and focus rules survive a fresh store`() = runBlocking {
         val memory = MemoryPreferences()
         val store = SettingsStore(memory.preferences)
         val schedule = BlockSchedule("work", "Work", setOf("example.app"), setOf(1, 2), 23 * 60, 7 * 60)
         assertTrue(store.update { it.copy(
-            favorites = setOf("example.app/.Main"), appearance = Appearance.LIGHT, onboarded = true, focusConsent = true,
+            favorites = setOf("example.app/.Main"), onboarded = true, focusConsent = true,
             rules = mapOf("example.app" to AppRule(30, 10)), schedules = listOf(schedule),
         ) })
         assertEquals(store.state.value, SettingsStore(memory.preferences).state.value)
@@ -598,7 +598,7 @@ class SettingsStoreTest {
         val memory = MemoryPreferences()
         val store = SettingsStore(memory.preferences)
         assertTrue(store.update { it.copy(favorites = setOf("example.app/.Main"), focusConsent = true, showInterruptionsOnHome = true) })
-        assertTrue(store.update { it.copy(appearance = Appearance.LIGHT) })
+        assertTrue(store.update { it.copy(swipeUpSearch = false) })
         memory.values["settings"] = "{damaged"
         val recovered = SettingsStore(memory.preferences)
         assertEquals(setOf("example.app/.Main"), recovered.state.value.favorites)
@@ -739,7 +739,7 @@ class SettingsStoreTest {
 
     private fun configuredSettings() = LauncherSettings(
         favorites = setOf("example.app/.First", "example.app/.Second"),
-        appearance = Appearance.LIGHT, onboarded = true, focusConsent = true,
+        onboarded = true, focusConsent = true,
         rules = mapOf("example.app" to AppRule(30, 10)),
         schedules = listOf(BlockSchedule("work", "Work", setOf("example.app"), setOf(1, 3), 540, 1020)),
         showInterruptionsOnHome = true,

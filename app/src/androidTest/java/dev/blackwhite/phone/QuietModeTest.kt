@@ -83,7 +83,7 @@ class QuietModeTest {
                     assertHomeControl()
                     assertFalse("Returning from settings leaves first-use help available", store.state.value.doNotDisturbExplained)
 
-                    ui.navigate("Settings")
+                    ui.navigate("Home settings")
                     ui.click("Focus switch")
                     ui.text("Focus switch")
                     ui.control("Back")
@@ -100,7 +100,7 @@ class QuietModeTest {
                     }
                     ui.text("Focus switch")
                     ui.click("Back")
-                    ui.awaitPage("Settings")
+                    ui.awaitPage("Home settings")
                     ui.navigate("Home")
                     assertHomeControl()
                     val movedGeometry = assertHomePosition(right = false, height = .24f)
@@ -124,7 +124,7 @@ class QuietModeTest {
                     assertEquals("Recreation leaves the clock unchanged", initialGeometry.clock, recreatedGeometry.clock)
                     assertSoundUnchanged(baseline, "Recreating the launcher")
 
-                    ui.navigate("Settings")
+                    ui.navigate("Home settings")
                     ui.click("Focus switch")
                     ui.click("Show on Home screen")
                     ui.await("The Home control can be hidden independently of Android audio") { !store.state.value.showInterruptionsOnHome }
@@ -137,7 +137,7 @@ class QuietModeTest {
                     assertFalse("Recreation retains the hidden Home preference", store.state.value.showInterruptionsOnHome)
                     assertFalse("The hidden Home control stays absent after recreation", hasHomeDoNotDisturbControl())
                     assertSoundUnchanged(baseline, "Recreating with the Home control hidden")
-                    ui.navigate("Settings")
+                    ui.navigate("Home settings")
                     ui.click("Focus switch")
                     ui.click("Show on Home screen")
                     ui.await("Settings can restore the hidden Home control") { store.state.value.showInterruptionsOnHome }

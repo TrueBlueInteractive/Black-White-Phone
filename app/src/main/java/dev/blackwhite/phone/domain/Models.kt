@@ -34,8 +34,6 @@ fun LauncherSettings.withAppControls(packageName: String, controls: AppRule?): L
     return copy(rules = if (updated == null) rules - packageName else rules + (packageName to updated))
 }
 
-enum class Appearance { DARK, LIGHT }
-
 enum class SwipeDirection(val label: String) {
     LEFT("Swipe left"), RIGHT("Swipe right"), UP("Swipe up"), DOWN("Swipe down")
 }
@@ -78,7 +76,6 @@ data class BlockSchedule(
 
 data class LauncherSettings(
     val favorites: Set<String> = emptySet(),
-    val appearance: Appearance = Appearance.DARK,
     val onboarded: Boolean = false,
     val focusConsent: Boolean = false,
     val rules: Map<String, AppRule> = emptyMap(),

@@ -18,7 +18,7 @@ Turn your Focus switch on from Control Center with an iPhone Focus. Requires iOS
 
 ## Review notes and entitlement description
 
-Black&White Phone is a self-management utility for the individual who uses the device. The app requests individual Screen Time authorization when the user asks to see their real screen time at first launch, or enables app blocking. Open Detox to set a daily allowance. Choose the same individual app using Apple’s picker and save. Weekly schedules are under More, Schedules; manual app blocking is under Focus switch. An iPhone Focus can switch it through the Black&White Phone Focus filter. An active rule uses Managed Settings to place a system shield over the selected app. The user can change or remove their rules and revoke access in iOS settings.
+Black&White Phone is a self-management utility for the individual who uses the device. The app requests individual Screen Time authorization when the user asks to see their real screen time at first launch, or enables app blocking. Open Detox to set a daily allowance. Choose the same individual app using Apple’s picker and save. Weekly schedules are in Detox, under Schedules; manual app blocking is under Focus switch. An iPhone Focus can switch it through the Black&White Phone Focus filter. An active rule uses Managed Settings to place a system shield over the selected app. The user can change or remove their rules and revoke access in iOS settings.
 
 The monitor receives schedule and threshold callbacks. The report extension processes and displays activity inside Apple’s report sandbox. The shield configuration explains the restriction. The shield action closes the shielded app. The app does not request access to untokenized usage data.
 
@@ -57,7 +57,7 @@ Only add confirmed device results to the listing or screenshots. These are test 
 
 ## iOS privacy text for the publisher’s policy
 
-Black&White Phone on iPhone stores your favorite names, links or Shortcut names, their order, opening pauses, appearance and the goals you pick at setup on the device. The hours you enter at setup are used once for the on-screen sum and are not saved. The widget reads your selected favorites from a shared container accessible to the app and its extensions. When you open a favorite, iOS receives its link or Shortcut name and hands it off to the destination. The destination app, browser or shortcut controls what happens after that handoff.
+Black&White Phone on iPhone stores your favorite names, links or Shortcut names, their order, opening pauses and the goals you pick at setup on the device. The hours you enter at setup are used once for the on-screen sum and are not saved. The widget reads your selected favorites from a shared container accessible to the app and its extensions. When you open a favorite, iOS receives its link or Shortcut name and hands it off to the destination. The destination app, browser or shortcut controls what happens after that handoff.
 
 If you grant Screen Time access, Apple’s picker supplies privacy-preserving tokens for the apps you choose. The app stores those tokens with your daily allowances and schedules so the device can enforce your rules. Apple’s Screen Time reporting extension calculates and shows usage on the device. The publisher does not receive your favorites, app selections, rules, or Screen Time reports. The app does not have accounts, advertising or analytics. If you leave a tip, Apple’s In-App Purchase handles the payment and the publisher receives no payment details.
 
