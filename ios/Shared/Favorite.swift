@@ -12,6 +12,17 @@ struct Favorite: Codable, Equatable, Identifiable {
 
     static let maximumPauseSeconds = 300
 
+    // Only an app's bare root may be handled as a native feed launch. Keep deep
+    // links, web addresses and shortcut names intact, even if they look similar.
+    var nativeFeedScheme: String? {
+        guard method == .link, let scheme = launchURL.scheme?.lowercased(),
+              ["instagram", "youtube", "snapchat", "snssdk1233", "tiktok"].contains(scheme) else { return nil }
+        switch destination.dropFirst(scheme.count) {
+        case ":", ":/", "://", ":///": return scheme
+        default: return nil
+        }
+    }
+
     let id: UUID
     let name: String
     let method: LaunchMethod
@@ -19,7 +30,7 @@ struct Favorite: Codable, Equatable, Identifiable {
     let pauseSeconds: Int
     var isOnHome: Bool
     let launchURL: URL
-    private let widgetToken: UUID
+    let widgetToken: UUID
 
     init?(id: UUID = UUID(), name: String, method: LaunchMethod, destination: String, pauseSeconds: Int = 0,
           isOnHome: Bool = true) {
@@ -41,7 +52,8 @@ struct Favorite: Codable, Equatable, Identifiable {
         case .link:
             // App links (whatsapp://, music://) open the app itself; web links need a host.
             guard let link = URLComponents(string: destination),
-                  let scheme = link.scheme?.lowercased(), scheme != "file",
+                  let scheme = link.scheme?.lowercased(), !["blackwhitephone", "file", "javascript", "data", "about", "blob", "prefs", "app-prefs"].contains(scheme),
+                  destination.rangeOfCharacter(from: .controlCharacters) == nil,
                   link.user == nil, link.password == nil else { return nil }
             if ["https", "http"].contains(scheme), link.host?.isEmpty != false { return nil }
             launchURL = link.url
@@ -70,19 +82,39 @@ struct Favorite: Codable, Equatable, Identifiable {
         case id, name, method, destination, pauseSeconds, isOnHome, widgetToken
     }
 
+    // Keep retired tokens in the store's uniqueness check. A cached widget for
+    // one of these routes must never resolve to another favorite.
+    struct Stored: Decodable {
+        let id: UUID
+        let widgetToken: UUID
+        let favorite: Favorite?
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            let id = try values.decode(UUID.self, forKey: .id)
+            self.id = id
+            widgetToken = try values.decodeIfPresent(UUID.self, forKey: .widgetToken) ?? id
+            let method = try values.decode(LaunchMethod.self, forKey: .method)
+            let destination = try values.decode(String.self, forKey: .destination)
+            if method == .link && ["blackwhitephone://feed/instagram", "blackwhitephone://feed/youtube"].contains(destination) {
+                favorite = nil
+                return
+            }
+            favorite = try Favorite(
+                id: id, widgetToken: widgetToken, name: values.decode(String.self, forKey: .name),
+                method: method, destination: destination,
+                pauseSeconds: values.decodeIfPresent(Int.self, forKey: .pauseSeconds) ?? 0,
+                isOnHome: values.decodeIfPresent(Bool.self, forKey: .isOnHome) ?? true
+            )
+            guard favorite != nil else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid favorite"))
+            }
+        }
+    }
+
     init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let id = try values.decode(UUID.self, forKey: .id)
-        guard let favorite = try Favorite(
-            id: id,
-            widgetToken: values.decodeIfPresent(UUID.self, forKey: .widgetToken) ?? id,
-            name: values.decode(String.self, forKey: .name),
-            method: values.decode(LaunchMethod.self, forKey: .method),
-            destination: values.decode(String.self, forKey: .destination),
-            pauseSeconds: values.decodeIfPresent(Int.self, forKey: .pauseSeconds) ?? 0,
-            isOnHome: values.decodeIfPresent(Bool.self, forKey: .isOnHome) ?? true
-        ) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid favorite"))
+        guard let favorite = try Stored(from: decoder).favorite else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Retired favorite"))
         }
         self = favorite
     }
@@ -92,6 +124,32 @@ struct Favorite: Codable, Equatable, Identifiable {
         URL(string: "blackwhitephone://favorite/\(widgetToken.uuidString)")!
     }
 
-    // Widget rows open the app directly. Only an opening pause needs Black&White Phone in between.
-    var widgetLink: URL { pauseSeconds > 0 ? widgetURL : launchURL }
+    // A cached widget can outlive a pause change, edit or deletion. Resolve only the saved token.
+    static func resolve(_ url: URL, in favorites: [Favorite]) -> Favorite? {
+        favorites.first { $0.isOnHome && $0.widgetURL == url }
+    }
+}
+
+struct FavoriteSearch {
+    let query: String
+
+    init(_ text: String) {
+        query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func results(in favorites: [Favorite]) -> [Favorite] {
+        favorites.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+    }
+
+    // Only the explicit web action uses this URL. A literal plus must survive form decoding.
+    var webURL: URL? {
+        guard !query.isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "www.google.com"
+        components.path = "/search"
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
 }

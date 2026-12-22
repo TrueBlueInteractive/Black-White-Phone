@@ -18,6 +18,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsStoreTest {
+    @Test fun `old consent keeps blocking without permitting a Support redirect`() = runBlocking {
+        val memory = MemoryPreferences()
+        val current = configuredSettings().copy(blockInfiniteFeeds = true, feedBlockingConsentVersion = 2,
+            feedSupportAllowed = true)
+        assertTrue(SettingsStore(memory.preferences).update { current })
+        assertTrue(SettingsStore(memory.preferences).state.value.feedSupportAllowed)
+        val json = JSONObject(memory.values.getValue("settings") as String)
+        json.remove("feedSupportAllowed")
+        memory.values["settings"] = json.toString()
+        val older = SettingsStore(memory.preferences).state.value
+        assertFalse(older.feedSupportAllowed)
+        assertTrue(older.blockInfiniteFeeds)
+        assertEquals(2, older.feedBlockingConsentVersion)
+    }
+
+    @Test fun `support invitation is remembered across restarts and absent in legacy settings`() = runBlocking {
+        val memory = MemoryPreferences()
+        val store = SettingsStore(memory.preferences)
+        assertFalse(store.state.value.supportInvitationSeen)
+        assertTrue(store.update { configuredSettings().copy(supportInvitationSeen = true) })
+        val saved = store.state.value
+        assertEquals(saved, SettingsStore(memory.preferences).state.value)
+        val legacy = JSONObject(memory.values.getValue("settings") as String).apply { remove("supportInvitationSeen") }
+        memory.values["settings"] = legacy.toString()
+        assertEquals(saved.copy(supportInvitationSeen = false), SettingsStore(memory.preferences).state.value)
+    }
+
     @Test fun `search app survives restart and legacy settings use automatic without losing other preferences`() = runBlocking {
         val memory = MemoryPreferences()
         val store = SettingsStore(memory.preferences)

@@ -32,13 +32,17 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>26</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSCameraUsageDescription</key>
-	<string>Lets you take a photo or video to share on Instagram or YouTube.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Records sound when you take a video to share on Instagram or YouTube.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves a solid black wallpaper to your Photos library.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Black&amp;White Phone checks your screen for Reels, Shorts and other video feeds on this iPhone. No screen content is saved or sent.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>screen-capture</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

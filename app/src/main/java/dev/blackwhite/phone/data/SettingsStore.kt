@@ -124,6 +124,7 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
         put("voiceWebSearchEnabled", settings.voiceWebSearchEnabled)
         settings.searchAppPackage?.let { put("searchAppPackage", it) }
         put("homeGesturesExplained", settings.homeGesturesExplained)
+        put("supportInvitationSeen", settings.supportInvitationSeen)
         put("focusSwitchEnabled", settings.focusSwitchEnabled)
         put("focusSwitchDnd", settings.focusSwitchDnd)
         put("focusSwitchBlockApps", settings.focusSwitchBlockApps)
@@ -147,6 +148,7 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
         put("focusConsent", settings.focusConsent)
         put("blockInfiniteFeeds", settings.blockInfiniteFeeds)
         put("feedBlockingConsentVersion", settings.feedBlockingConsentVersion)
+        put("feedSupportAllowed", settings.feedSupportAllowed)
         put("rules", JSONObject().apply {
             settings.rules.forEach { (packageName, rule) ->
                 put(packageName, JSONObject().apply {
@@ -219,6 +221,7 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
             },
             blockInfiniteFeeds = blockInfiniteFeeds as? Boolean ?: false,
             feedBlockingConsentVersion = feedConsent as? Int ?: 0,
+            feedSupportAllowed = json.strictBoolean("feedSupportAllowed", false),
             showInterruptionsOnHome = interruptionsVisibility as? Boolean ?: false,
             doNotDisturbExplained = doNotDisturbExplained as? Boolean ?: false,
             silenceSwitchRight = silenceSwitchRight as? Boolean ?: false,
@@ -232,6 +235,7 @@ class SettingsStore internal constructor(private val preferences: SharedPreferen
                 value
             } else null,
             homeGesturesExplained = json.strictBoolean("homeGesturesExplained", false),
+            supportInvitationSeen = json.strictBoolean("supportInvitationSeen", false),
             onboardingGoal = if (json.has("onboardingGoal")) {
                 val value = json.get("onboardingGoal")
                 require(value is String) { "The saved setup goal is invalid." }

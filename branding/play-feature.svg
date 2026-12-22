@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+<rect width="1024" height="500" fill="#080808"/>
+<g font-family="Fira Sans" font-weight="500" fill="white" letter-spacing="-2.2" font-size="68">
+<text x="74" y="215">Block Reels.</text>
+<text x="74" y="289">Keep your chats.</text>
+<text x="78" y="366" font-size="25" letter-spacing="-0.5" fill="#c6c6c6">Open source. No ads. No subscriptions.</text>
+</g>
+<g transform="rotate(10 800 248)">
+<rect x="705" y="-190" width="206" height="284" rx="38" fill="#212121"/>
+<rect x="705" y="108" width="206" height="284" rx="38" fill="#1e1e1e" stroke="#525252" stroke-width="2"/>
+<rect x="705" y="406" width="206" height="284" rx="38" fill="#212121"/>
+<path d="M786 182Q786 172 795 178L865 218Q874 223 865 228L795 268Q786 274 786 264Z" fill="#888"/>
+</g>
+<path d="M688 266H780Q819 266 819 305V334Q819 373 780 373H703L657 405L666 366Q646 356 646 332V305Q646 266 688 266" fill="#fff" stroke="#080808" stroke-width="10" stroke-linejoin="round"/>
+<circle cx="701" cy="320" r="8"/><circle cx="732" cy="320" r="8"/><circle cx="763" cy="320" r="8"/>
+</svg>

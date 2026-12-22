@@ -6,18 +6,27 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		FE000000000000000000000A /* FavoritesEditorScreen.swift */ = {isa = PBXBuildFile; fileRef = FF000000000000000000000A /* FavoritesEditorScreen.swift */; };
+		F51800000000000000000005 /* ReelBreak.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000005 /* ReelBreak.swift */; };
+		AE2600000000000000000002 /* FeedShieldNotice.swift */ = {isa = PBXBuildFile; fileRef = AE2600000000000000000001 /* FeedShieldNotice.swift */; };
+		AE2600000000000000000003 /* FeedShieldNotice.swift */ = {isa = PBXBuildFile; fileRef = AE2600000000000000000001 /* FeedShieldNotice.swift */; };
+		F51800000000000000000004 /* FeedTarget.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000004 /* FeedTarget.swift */; };
+		F51800000000000000000003 /* ReelSession.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000003 /* ReelSession.swift */; };
+		F51800000000000000000002 /* BarCapture.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000002 /* BarCapture.swift */; };
+		F51800000000000000000001 /* ReelBlockerScreen.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000001 /* ReelBlockerScreen.swift */; };
+		F51800000000000000000000 /* BarDetector.swift */ = {isa = PBXBuildFile; fileRef = F61800000000000000000000 /* BarDetector.swift */; };
+		F51700000000000000000002 /* FeedAppLock.swift */ = {isa = PBXBuildFile; fileRef = F61700000000000000000002 /* FeedAppLock.swift */; };
+		F51700000000000000000001 /* SupportHistory.swift */ = {isa = PBXBuildFile; fileRef = F61700000000000000000001 /* SupportHistory.swift */; };
+		F51700000000000000000000 /* FeedsScreen.swift */ = {isa = PBXBuildFile; fileRef = F61700000000000000000000 /* FeedsScreen.swift */; };
 		FE0000000000000000000009 /* SettingsExtras.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000009 /* SettingsExtras.swift */; };
-		FE0000000000000000000007 /* Onboarding.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000007 /* Onboarding.swift */; };
+		FE0000000000000000000010 /* MonochromeSetupScreen.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000010 /* MonochromeSetupScreen.swift */; };
 		FE0000000000000000000005 /* FocusMode.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000005 /* FocusMode.swift */; };
+		FE0000000000000000000014 /* FocusSwitchStatus.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000014 /* FocusSwitchStatus.swift */; };
+		FE0000000000000000000015 /* FocusSwitchStatus.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000014 /* FocusSwitchStatus.swift */; };
+		FE0000000000000000000011 /* FocusIntents.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000011 /* FocusIntents.swift */; };
+		FE0000000000000000000012 /* FocusIntents.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000011 /* FocusIntents.swift */; };
 		FE0000000000000000000004 /* FocusSwitchScreen.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000004 /* FocusSwitchScreen.swift */; };
-		FE000000000000000000000B /* FeedsScreen.swift */ = {isa = PBXBuildFile; fileRef = FF000000000000000000000B /* FeedsScreen.swift */; };
-		FE000000000000000000000C /* FeedSite.swift */ = {isa = PBXBuildFile; fileRef = FF000000000000000000000C /* FeedSite.swift */; };
+		FE000000000000000000000E /* PrivacyInfo.xcprivacy */ = {isa = PBXBuildFile; fileRef = FF000000000000000000000E /* PrivacyInfo.xcprivacy */; };
 		FE0000000000000000000003 /* BWStyle.swift */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000003 /* BWStyle.swift */; };
-        FF0000000000000000000001 /* FittingFavorites.swift */ = {
-            isa = PBXBuildFile;
-            fileRef = FF0000000000000000000002 /* FittingFavorites.swift */;
-        };
 		AA0000000000000000000023 /* BlackWhitePhoneApp.swift */ = {
 			isa = PBXBuildFile;
 			fileRef = AA000000000000000000001E /* BlackWhitePhoneApp.swift */;
@@ -29,18 +38,6 @@
 		AA0000000000000000000025 /* UsageReports.swift */ = {
 			isa = PBXBuildFile;
 			fileRef = AA0000000000000000000020 /* UsageReports.swift */;
-		};
-		AA0000000000000000000026 /* Favorite.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = AA0000000000000000000008 /* Favorite.swift */;
-		};
-		AA0000000000000000000027 /* FavoriteStore.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = AA0000000000000000000009 /* FavoriteStore.swift */;
-		};
-		AA0000000000000000000028 /* FavoriteCatalog.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = AA000000000000000000000A /* FavoriteCatalog.swift */;
 		};
 		AA0000000000000000000029 /* FocusRules.swift */ = {
 			isa = PBXBuildFile;
@@ -87,14 +84,6 @@
 			isa = PBXBuildFile;
 			fileRef = AA000000000000000000003B /* FavoritesWidget.swift */;
 		};
-		AA000000000000000000003F /* Favorite.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = AA0000000000000000000008 /* Favorite.swift */;
-		};
-		AA0000000000000000000040 /* FavoriteStore.swift */ = {
-			isa = PBXBuildFile;
-			fileRef = AA0000000000000000000009 /* FavoriteStore.swift */;
-		};
 		AA000000000000000000004A /* ScreenTimeMonitor.swift */ = {
 			isa = PBXBuildFile;
 			fileRef = AA0000000000000000000047 /* ScreenTimeMonitor.swift */;
@@ -131,6 +120,18 @@
 			isa = PBXBuildFile;
 			fileRef = F10000000000000000000002 /* LauncherSmokeTests.swift */;
 		};
+		BC0000000000000000000002 /* FocusPolicy.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000001 /* FocusPolicy.swift */; };
+		BC0000000000000000000003 /* FocusPolicy.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000001 /* FocusPolicy.swift */; };
+		BC0000000000000000000004 /* FocusPolicy.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000001 /* FocusPolicy.swift */; };
+		BC0000000000000000000006 /* Favorite.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000005 /* Favorite.swift */; };
+		BC0000000000000000000007 /* Favorite.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000005 /* Favorite.swift */; };
+		BC0000000000000000000009 /* FavoriteStore.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000008 /* FavoriteStore.swift */; };
+		BC000000000000000000000A /* FavoriteStore.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000008 /* FavoriteStore.swift */; };
+		BC000000000000000000000C /* FavoriteCatalog.swift */ = {isa = PBXBuildFile; fileRef = BC000000000000000000000B /* FavoriteCatalog.swift */; };
+		BC000000000000000000000E /* FavoritesEditorScreen.swift */ = {isa = PBXBuildFile; fileRef = BC000000000000000000000D /* FavoritesEditorScreen.swift */; };
+		BC0000000000000000000010 /* Onboarding.swift */ = {isa = PBXBuildFile; fileRef = BC000000000000000000000F /* Onboarding.swift */; };
+		BC0000000000000000000012 /* FittingFavorites.swift */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000011 /* FittingFavorites.swift */; };
+		BC00000000000000000000F1 /* Privacy.md */ = {isa = PBXBuildFile; fileRef = BC00000000000000000000F0 /* Privacy.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -191,38 +192,24 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		FF000000000000000000000A /* FavoritesEditorScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesEditorScreen.swift; sourceTree = "<group>"; };
+		F61800000000000000000005 /* ReelBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelBreak.swift; sourceTree = "<group>"; };
+		AE2600000000000000000001 /* FeedShieldNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedShieldNotice.swift; sourceTree = "<group>"; };
+		F61800000000000000000004 /* FeedTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedTarget.swift; sourceTree = "<group>"; };
+		F61800000000000000000003 /* ReelSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelSession.swift; sourceTree = "<group>"; };
+		F61800000000000000000002 /* BarCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarCapture.swift; sourceTree = "<group>"; };
+		F61800000000000000000001 /* ReelBlockerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelBlockerScreen.swift; sourceTree = "<group>"; };
+		F61800000000000000000000 /* BarDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarDetector.swift; sourceTree = "<group>"; };
+		F61700000000000000000002 /* FeedAppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedAppLock.swift; sourceTree = "<group>"; };
+		F61700000000000000000001 /* SupportHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportHistory.swift; sourceTree = "<group>"; };
+		F61700000000000000000000 /* FeedsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedsScreen.swift; sourceTree = "<group>"; };
 		FF0000000000000000000009 /* SettingsExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsExtras.swift; sourceTree = "<group>"; };
-		FF0000000000000000000007 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
+		FF0000000000000000000010 /* MonochromeSetupScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonochromeSetupScreen.swift; sourceTree = "<group>"; };
 		FF0000000000000000000005 /* FocusMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusMode.swift; sourceTree = "<group>"; };
+		FF0000000000000000000014 /* FocusSwitchStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSwitchStatus.swift; sourceTree = "<group>"; };
+		FF0000000000000000000011 /* FocusIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusIntents.swift; sourceTree = "<group>"; };
 		FF0000000000000000000004 /* FocusSwitchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSwitchScreen.swift; sourceTree = "<group>"; };
-		FF000000000000000000000B /* FeedsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedsScreen.swift; sourceTree = "<group>"; };
-		FF000000000000000000000C /* FeedSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedSite.swift; sourceTree = "<group>"; };
+		FF000000000000000000000E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		FF0000000000000000000003 /* BWStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BWStyle.swift; sourceTree = "<group>"; };
-        FF0000000000000000000002 /* FittingFavorites.swift */ = {
-            isa = PBXFileReference;
-            lastKnownFileType = sourcecode.swift;
-            path = FittingFavorites.swift;
-            sourceTree = "<group>";
-        };
-		AA0000000000000000000008 /* Favorite.swift */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = Favorite.swift;
-			sourceTree = "<group>";
-		};
-		AA0000000000000000000009 /* FavoriteStore.swift */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = FavoriteStore.swift;
-			sourceTree = "<group>";
-		};
-		AA000000000000000000000A /* FavoriteCatalog.swift */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = FavoriteCatalog.swift;
-			sourceTree = "<group>";
-		};
 		AA000000000000000000000B /* FocusRules.swift */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -422,6 +409,14 @@
 			path = BlackWhitePhoneUITests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		BC0000000000000000000001 /* FocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusPolicy.swift; sourceTree = "<group>"; };
+		BC0000000000000000000005 /* Favorite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Favorite.swift; sourceTree = "<group>"; };
+		BC0000000000000000000008 /* FavoriteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteStore.swift; sourceTree = "<group>"; };
+		BC000000000000000000000B /* FavoriteCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteCatalog.swift; sourceTree = "<group>"; };
+		BC000000000000000000000D /* FavoritesEditorScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesEditorScreen.swift; sourceTree = "<group>"; };
+		BC000000000000000000000F /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
+		BC0000000000000000000011 /* FittingFavorites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FittingFavorites.swift; sourceTree = "<group>"; };
+		BC00000000000000000000F0 /* Privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Privacy.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -472,13 +467,13 @@
 /* Begin PBXGroup section */
 		AA0000000000000000000037 /* BlackWhitePhone */ = {
 			isa = PBXGroup;
-			children = (FF000000000000000000000B /* FeedsScreen.swift */, FF000000000000000000000A /* FavoritesEditorScreen.swift */, FF0000000000000000000009 /* SettingsExtras.swift */, FF0000000000000000000007 /* Onboarding.swift */, FF0000000000000000000004 /* FocusSwitchScreen.swift */, FF0000000000000000000003 /* BWStyle.swift */, AA000000000000000000001E /* BlackWhitePhoneApp.swift */, AA000000000000000000001F /* FocusScreen.swift */, AA0000000000000000000020 /* UsageReports.swift */, AA0000000000000000000021 /* Info.plist */, AA0000000000000000000022 /* BlackWhitePhone.entitlements */, AA000000000000000000002E /* Assets.xcassets */, );
+			children = (BC000000000000000000000F /* Onboarding.swift */, BC000000000000000000000D /* FavoritesEditorScreen.swift */, FF0000000000000000000009 /* SettingsExtras.swift */, FF0000000000000000000010 /* MonochromeSetupScreen.swift */, F61800000000000000000005 /* ReelBreak.swift */, F61800000000000000000004 /* FeedTarget.swift */, F61800000000000000000003 /* ReelSession.swift */, F61800000000000000000002 /* BarCapture.swift */, F61800000000000000000001 /* ReelBlockerScreen.swift */, F61800000000000000000000 /* BarDetector.swift */, F61700000000000000000002 /* FeedAppLock.swift */, F61700000000000000000000 /* FeedsScreen.swift */, FF0000000000000000000004 /* FocusSwitchScreen.swift */, FF0000000000000000000003 /* BWStyle.swift */, AA000000000000000000001E /* BlackWhitePhoneApp.swift */, AA000000000000000000001F /* FocusScreen.swift */, AA0000000000000000000020 /* UsageReports.swift */, AA0000000000000000000021 /* Info.plist */, AA0000000000000000000022 /* BlackWhitePhone.entitlements */, AA000000000000000000002E /* Assets.xcassets */, FF000000000000000000000E /* PrivacyInfo.xcprivacy */, BC00000000000000000000F0 /* Privacy.md */, );
 			sourceTree = "<group>";
 			path = BlackWhitePhone;
 		};
 		AA0000000000000000000043 /* FavoritesWidget */ = {
 			isa = PBXGroup;
-			children = (AA000000000000000000003B /* FavoritesWidget.swift */, FF0000000000000000000002 /* FittingFavorites.swift */, AA000000000000000000003C /* Info.plist */, AA000000000000000000003D /* FavoritesWidget.entitlements */, );
+			children = (BC0000000000000000000011 /* FittingFavorites.swift */, AA000000000000000000003B /* FavoritesWidget.swift */, AA000000000000000000003C /* Info.plist */, AA000000000000000000003D /* FavoritesWidget.entitlements */, );
 			sourceTree = "<group>";
 			path = FavoritesWidget;
 		};
@@ -508,7 +503,7 @@
 		};
 		AA0000000000000000000073 /* Shared */ = {
 			isa = PBXGroup;
-			children = (FF000000000000000000000C /* FeedSite.swift */, FF0000000000000000000005 /* FocusMode.swift */, AA0000000000000000000008 /* Favorite.swift */, AA0000000000000000000009 /* FavoriteStore.swift */, AA000000000000000000000A /* FavoriteCatalog.swift */, AA000000000000000000000B /* FocusRules.swift */, AA000000000000000000000C /* UsageContexts.swift */, AA000000000000000000000D /* UsageWindows.swift */, );
+			children = (AE2600000000000000000001 /* FeedShieldNotice.swift */, F61700000000000000000001 /* SupportHistory.swift */, BC000000000000000000000B /* FavoriteCatalog.swift */, BC0000000000000000000008 /* FavoriteStore.swift */, BC0000000000000000000005 /* Favorite.swift */, BC0000000000000000000001 /* FocusPolicy.swift */, FF0000000000000000000005 /* FocusMode.swift */, FF0000000000000000000014 /* FocusSwitchStatus.swift */, FF0000000000000000000011 /* FocusIntents.swift */, AA000000000000000000000B /* FocusRules.swift */, AA000000000000000000000C /* UsageContexts.swift */, AA000000000000000000000D /* UsageWindows.swift */, );
 			sourceTree = "<group>";
 			path = Shared;
 		};
@@ -643,7 +638,7 @@
 		AA0000000000000000000030 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (AA000000000000000000002F /* Assets.xcassets */, );
+			files = (AA000000000000000000002F /* Assets.xcassets */, FE000000000000000000000E /* PrivacyInfo.xcprivacy */, BC00000000000000000000F1 /* Privacy.md */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -652,19 +647,19 @@
 		AA000000000000000000002C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (FE000000000000000000000B /* FeedsScreen.swift */, FE000000000000000000000C /* FeedSite.swift */, FE000000000000000000000A /* FavoritesEditorScreen.swift */, FE0000000000000000000009 /* SettingsExtras.swift */, FE0000000000000000000007 /* Onboarding.swift */, FE0000000000000000000005 /* FocusMode.swift */, FE0000000000000000000004 /* FocusSwitchScreen.swift */, FE0000000000000000000003 /* BWStyle.swift */, AA0000000000000000000023 /* BlackWhitePhoneApp.swift */, AA0000000000000000000024 /* FocusScreen.swift */, AA0000000000000000000025 /* UsageReports.swift */, AA0000000000000000000026 /* Favorite.swift */, AA0000000000000000000027 /* FavoriteStore.swift */, AA0000000000000000000028 /* FavoriteCatalog.swift */, AA0000000000000000000029 /* FocusRules.swift */, AA000000000000000000002A /* UsageContexts.swift */, AA000000000000000000002B /* UsageWindows.swift */, );
+			files = (BC0000000000000000000010 /* Onboarding.swift */, BC000000000000000000000E /* FavoritesEditorScreen.swift */, BC000000000000000000000C /* FavoriteCatalog.swift */, BC0000000000000000000009 /* FavoriteStore.swift */, BC0000000000000000000006 /* Favorite.swift */, BC0000000000000000000002 /* FocusPolicy.swift */, FE0000000000000000000010 /* MonochromeSetupScreen.swift */, F51800000000000000000005 /* ReelBreak.swift */, F51800000000000000000004 /* FeedTarget.swift */, F51800000000000000000003 /* ReelSession.swift */, F51800000000000000000002 /* BarCapture.swift */, F51800000000000000000001 /* ReelBlockerScreen.swift */, F51800000000000000000000 /* BarDetector.swift */, F51700000000000000000002 /* FeedAppLock.swift */, AE2600000000000000000002 /* FeedShieldNotice.swift */, F51700000000000000000001 /* SupportHistory.swift */, F51700000000000000000000 /* FeedsScreen.swift */, FE0000000000000000000014 /* FocusSwitchStatus.swift */, FE0000000000000000000011 /* FocusIntents.swift */, FE0000000000000000000009 /* SettingsExtras.swift */, FE0000000000000000000005 /* FocusMode.swift */, FE0000000000000000000004 /* FocusSwitchScreen.swift */, FE0000000000000000000003 /* BWStyle.swift */, AA0000000000000000000023 /* BlackWhitePhoneApp.swift */, AA0000000000000000000024 /* FocusScreen.swift */, AA0000000000000000000025 /* UsageReports.swift */, AA0000000000000000000029 /* FocusRules.swift */, AA000000000000000000002A /* UsageContexts.swift */, AA000000000000000000002B /* UsageWindows.swift */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000041 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (AA000000000000000000003E /* FavoritesWidget.swift */, FF0000000000000000000001 /* FittingFavorites.swift */, AA000000000000000000003F /* Favorite.swift */, AA0000000000000000000040 /* FavoriteStore.swift */, );
+			files = (BC0000000000000000000012 /* FittingFavorites.swift */, BC000000000000000000000A /* FavoriteStore.swift */, BC0000000000000000000007 /* Favorite.swift */, AA000000000000000000003E /* FavoritesWidget.swift */, FE0000000000000000000015 /* FocusSwitchStatus.swift */, FE0000000000000000000012 /* FocusIntents.swift */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA000000000000000000004C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (AA000000000000000000004A /* ScreenTimeMonitor.swift */, AA000000000000000000004B /* FocusRules.swift */, );
+			files = (BC0000000000000000000003 /* FocusPolicy.swift */, AA000000000000000000004A /* ScreenTimeMonitor.swift */, AA000000000000000000004B /* FocusRules.swift */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000058 /* Sources */ = {
@@ -676,7 +671,7 @@
 		AA0000000000000000000063 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (AA0000000000000000000061 /* ShieldConfigurationProvider.swift */, AA0000000000000000000062 /* FocusRules.swift */, );
+			files = (AE2600000000000000000003 /* FeedShieldNotice.swift */, BC0000000000000000000004 /* FocusPolicy.swift */, AA0000000000000000000061 /* ShieldConfigurationProvider.swift */, AA0000000000000000000062 /* FocusRules.swift */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA000000000000000000006D /* Sources */ = {
@@ -763,6 +758,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 			};
 			name = Debug;
 		};
@@ -776,6 +772,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 			};
 			name = Release;
 		};

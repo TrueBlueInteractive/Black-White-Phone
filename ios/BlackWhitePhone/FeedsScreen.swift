@@ -3,101 +3,86 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import SwiftUI
-import UIKit
 import WebKit
 
-struct FeedsScreen: View {
-    let open: (FeedSite) -> Void
+struct FeedSettingsScreen: View {
+    let choose: (FeedTarget) -> Void
+    @ObservedObject private var prompts = ReelBreak.shared
+    @AppStorage("bw.skipFeedGuide") private var skipGuide = false
+    @State private var details = false
 
     var body: some View {
-        BWPage(title: "Block Reels & Shorts") {
-            BWCopy("iPhone doesn’t let apps change Instagram or YouTube, so use them here instead. Reels and Shorts are gone. Messages, posts and Stories still work.")
-            ForEach(FeedSite.allCases, id: \.self) { site in
-                BWRow(site.name) { open(site) }
-            }
-            BWCopy("To open one from your Home Screen, add Instagram without Reels or YouTube without Shorts in Favorites.", size: 14)
-
-            GuideSection("Lock the real apps")
-            BWCopy("Lock the Instagram and YouTube apps so Reels stay out of reach. Opening them shows a reminder to use them here.", size: 14)
-            AppBlockControls(focus: .feedLock, enabledLabel: "Lock the apps", pickerTitle: "Apps to lock")
-            BWCopy("To post with music or edit a photo in the real app, turn the lock off for a moment.", size: 14)
-        }
-    }
-}
-
-struct FeedBrowser: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-    let site: FeedSite
-
-    var body: some View {
-        let palette = BWPalette(scheme: scheme)
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Button { dismiss() } label: {
-                    Image(systemName: "arrow.backward")
-                        .font(.system(size: 20, weight: .regular))
-                        .frame(width: 48, height: 48)
-                        .contentShape(Rectangle())
+        BWPage(title: "Block infinite feeds") {
+            if #available(iOS 27.0, *) {
+                BWCopy("Choose an app to block its video feed.", size: 14)
+                ForEach(FeedTarget.allCases) { app in
+                    BWRow(app.rawValue, detail: app == .tiktok ? "Home video feed" : app.feed,
+                          trailing: prompts.selection(app) == nil ? nil : (prompts.enabled(app) ? "On" : "Off")) {
+                        choose(app)
+                    }
                 }
-                .accessibilityLabel("Back")
-                Text(site.name)
-                    .font(.system(size: 17, weight: .medium))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
+                if let message = prompts.message { BWCopy(message, size: 14) }
+                BWDivider()
+                BWRow("How it works", chevron: details ? "chevron.up" : "chevron.down") { details.toggle() }
+                if details {
+                    FeedSessionGuide()
+                    BWToggle("Skip the sharing guide", detail: "iOS will still ask for permission.", isOn: $skipGuide)
+                    FeedPrivacyNote()
+                }
+            } else {
+                BWCopy("Blocking feeds inside other apps requires iOS 27 or later.")
             }
-            .padding(.horizontal, 12)
-            FeedWebView(site: site)
         }
-        .foregroundStyle(palette.ink)
-        .tint(palette.ink)
-        .background(palette.paper.ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
-private struct FeedWebView: UIViewRepresentable {
-    let site: FeedSite
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        // Look like Safari, so sign-in pages don't turn the in-app browser away.
-        let major = UIDevice.current.systemVersion.split(separator: ".").first ?? "17"
-        configuration.applicationNameForUserAgent = "Version/\(major).0 Mobile/15E148 Safari/604.1"
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: FeedSite.hidingScript, injectionTime: .atDocumentStart, forMainFrameOnly: true
-        ))
-        // The default data store keeps you signed in between visits.
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.allowsBackForwardNavigationGestures = true
-        webView.uiDelegate = context.coordinator
-        context.coordinator.watch(webView)
-        webView.load(URLRequest(url: site.home))
-        return webView
-    }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {}
-
-    final class Coordinator: NSObject, WKUIDelegate {
-        private var observation: NSKeyValueObservation?
-
-        func watch(_ webView: WKWebView) {
-            // The sites change pages without reloading, so watch the address, not just page loads.
-            observation = webView.observe(\.url, options: [.new]) { webView, _ in
-                guard let url = webView.url, let target = FeedSite.redirect(for: url) else { return }
-                DispatchQueue.main.async { [weak webView] in webView?.load(URLRequest(url: target)) }
-            }
+struct FeedSessionGuide: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BWCopy("1. Open the app from Favorites or the widget. From its own icon, tap Continue.")
+            BWCopy("2. Tap OK on the guide, then accept the iOS screen sharing request.")
+            BWCopy("3. Tap outside the panel to open the app. Leave sharing on.")
+            BWCopy("When a feed is detected, sharing stops. Tap Close on the Screen Time prompt.", size: 14)
+            BWCopy("Sharing stops when the app’s controls disappear or after 10 minutes. To stop sooner, tap the iOS capture indicator.", size: 14)
         }
+    }
+}
 
-        // Links that ask for a new window open in place.
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
-            return nil
+struct FeedPrivacyNote: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BWSection("Privacy and limits")
+            BWCopy("iOS shares the full screen. This iPhone checks the title, navigation labels and video controls. No screen images, text or audio are saved or uploaded.", size: 14)
+            BWCopy("The blocker can miss a feed or interrupt a regular video. Another app may briefly appear in these areas when you switch.", size: 14)
+        }
+    }
+}
+
+// Only touch the dedicated store when an upgrading user explicitly asks.
+// No web views, Safari data or Instagram app data are involved.
+struct LegacySignInCleanup: View {
+    private static let storeID = UUID(uuidString: "4BDE782C-E5A4-44CB-94C3-208C3C9039BB")!
+    @AppStorage("bw.offerSignInCleanup") private var offered = false
+    @State private var confirming = false
+    @State private var busy = false
+
+    var body: some View {
+        if offered {
+            BWRow("Clear old Instagram sign-in", detail: "Only data saved by earlier versions of this app") {
+                confirming = true
+            }
+            .disabled(busy)
+            .confirmationDialog("Remove old Instagram cookies and website data from Black&White Phone?",
+                                isPresented: $confirming, titleVisibility: .visible) {
+                Button("Clear data", role: .destructive) {
+                    busy = true
+                    let store = WKWebsiteDataStore(forIdentifier: Self.storeID)
+                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+                        busy = false
+                        offered = false
+                    }
+                }
+            }
         }
     }
 }

@@ -1,12 +1,86 @@
 # Black&White Phone for iPhone
 
-Onboarding (`Onboarding.swift`) is three screens: the daily phone time, a count-up of what that time adds up to in waking days a year (16 waking hours a day), then what the person wants (tick all that apply). The first screen offers to read the time from Screen Time, which shows the individual Screen Time prompt, or to guess. With access, the report extension draws the result from last week’s daily average (`YearSumScene`), because only it may read Screen Time; with a guess the app draws the same view (`YearSum`) from the answer. Continue, the only button on the last screen, opens the feature for the goal picked first: Block Reels & Shorts, the Focus switch (which asks for Screen Time access, opens Apple’s picker and blocks the chosen apps on Save), Detox, or Favorites followed by the Home Screen checklist. Each other goal picked opens in turn as soon as the person is back on the main list. The first goal also decides whether the blocking rows or the Home Screen rows lead the main list. Apart from that first screen, Screen Time access is only requested by the feature that needs it.
+Native SwiftUI app for iPhone running iOS 17.4 or later. Open `ios/BlackWhitePhone.xcodeproj` with Xcode 27 or later and choose the shared BlackWhitePhone scheme.
 
-iOS has no default Home app, so the iPhone version works on the real Home Screen instead of replacing it. The app is a setup companion. Set up Home Screen is a checklist grouped by where each step happens: favorites in the app; the Favorites widget on a page of its own, hidden pages, Phone and Camera in the Dock and large icons on the Home Screen; then a black wallpaper and App Library Only for new apps in Settings. Grayscale (Color Filters) is optional. Progress is saved. Favorites, the placed widget (`WidgetCenter.getCurrentConfigurations`) and grayscale tick themselves the first time iOS confirms them. After that the person's own tick or untick wins, because WidgetKit can't tell a Home Screen widget from one in Today View. Button names that changed between iOS versions (Edit, Done, the Dark mode page) follow the running version. The widget comes in medium and large, plus full-page on iOS 27. Widget rows open their app through the app’s own link; only apps without a dependable link use an Open App shortcut. A favorite with an opening pause routes through the app first.
+## What carries over from Android
 
-Screen Time provides daily app limits, recurring blocking schedules, reports and the Focus switch. An iPhone Focus can switch the Focus switch through its Focus filter, so Control Center’s Focus toggle works as the physical switch. The app targets iOS 17.4 and later. New or edited daily limits count usage from earlier that day.
+| Feature | iPhone behavior |
+| --- | --- |
+| First run | Use Screen Time or pick a daily estimate. See the yearly total in 16-hour waking days, then choose goals. Limits come last. Skip setup is always available. To start over, open Settings → Privacy and help → Repeat setup. |
+| Home | Centered time and date, plain favorites and an optional vertical Focus switch. Find Focus switch and Dark mode in Settings → Home screen. Tap the gear or swipe down for Settings. Tap Search or swipe up to find apps. Long lists scroll instead. Add the medium or large Favorites widget to the actual iPhone Home Screen. iOS keeps the system launcher. |
+| Favorites | Choose a catalog link, website or named shortcut. Drag to reorder, tap the pencil to edit, uncheck to keep a name off Home, or long-press to delete. Save the list to apply changes. |
+| Opening pauses | The app and widget resolve the saved favorite, wait, then require a tap to open. Leaving cancels the pause. Launching directly from another app or the iOS Home Screen bypasses it. |
+| Search | The magnifying glass searches saved names, including those off Home. Only tapping Search web hands the query to Google. Use iOS dictation for voice entry and Spotlight for other installed apps. |
+| Focus | Choose apps, categories and websites with Apple’s picker. Toggle from the app, widgets, Shortcuts or Control Center (iOS 18+). A Focus Filter can follow an iPhone Focus. The app doesn’t switch Do Not Disturb itself. |
+| Detox | Shared daily allowances from 1 to 1,439 minutes, including earlier activity today, and schedules of at least 15 minutes, including overnight windows. Every-day schedules use one monitor. Other schedules use one per start day. |
+| Usage | Today and two weeks of completed days on this device. Filter by app, category or website. Missing days stay missing. Preset allowances show remaining time. Custom allowances show time used today. The report extension alone sees measured usage. |
+| Monochrome | Save an optional black wallpaper with add-only Photos access, see grayscale status and follow the iOS instructions. |
+| Block infinite feeds | iOS 27 can show a Screen Time prompt for Instagram, YouTube, Snapchat and TikTok. The independent whole-app lock is under Settings → Permissions. |
 
-Block Reels & Shorts opens Instagram and YouTube’s websites in the app’s own web view (`FeedsScreen.swift`). iOS doesn’t let an app change another app, so this replaces Android’s Accessibility feed blocking. CSS hides Reels and Shorts links and shelves, and the web view leaves any `/reels/` or `/shorts/` address: Instagram goes Home and a Short plays as an ordinary video (`Shared/FeedSite.swift`). A shared single reel (`/reel/<id>/`) stays open. Lock the apps shields the real Instagram and YouTube apps through its own Managed Settings store, and favorites can open either site directly with `blackwhitephone://feed/instagram` or `…/youtube`.
+The widget sends an opaque identifier to the main app. An edited, hidden or deleted favorite can’t be launched from a stale widget. A tapped favorite can briefly show Black&White Phone, and an Open App shortcut can also show Shortcuts. Catalog entries are suggestions. Test each destination you use.
+
+On iOS 27 the Focus widget uses [main-app intent execution](https://developer.apple.com/documentation/appintents/intentexecutiontargets). Earlier widgets and the Control Center toggle request foreground execution. Configure the selection in the app first. These actions need verification on a signed device.
+
+## Block infinite feeds
+
+### Try the native apps on iOS 27
+
+1. Open **Settings → Block infinite feeds** and choose Instagram, YouTube, Snapchat or TikTok.
+2. Allow Screen Time. In Apple’s picker select only that app. Check its name and tap **Enable**. If it already says **Protection is on**, skip this step. Turn off a whole-app lock under **Settings → Permissions** if needed.
+3. Tap **Open** to try it or **Add to favorites** for next time.
+
+### Open directly from Favorites
+
+1. Tap a protected favorite on Home or in the widget. With the original icon, first tap **Continue** on Apple’s [Screen Time shield](https://developer.apple.com/documentation/managedsettings/shieldactionresponse/openparentalcontrolsapp).
+2. The guide waits for **OK**. Expand **How it works** for privacy details or to skip the guide on future visits. Accept iOS screen sharing and tap outside the panel. Keep sharing on and use the app in portrait.
+3. On detection, sharing stops and Screen Time covers the app. Tap **Close**. There is no countdown. Protection stays on for the next launch.
+
+The [iOS sharing panel](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-on-ios) requires approval for each new session. The guide appears over your current screen. Cancelling leaves you there with protection on. If iOS keeps the app inactive after approval, it can resume the same request for up to 30 seconds. Leaving before the app opens cancels the request.
+
+To stop sharing manually, tap the iOS capture indicator. Leaving the app normally stops it when the interface disappears. Tap the **Block infinite feeds** switch to suspend or restore all prompts. Tap the label to configure an individual app. **Clear selection** removes its token. Existing Focus and Detox rules operate independently.
+
+### Limits and privacy
+
+This experimental detector looks for Instagram Reels, YouTube Shorts, Snapchat Spotlight and TikTok’s Home feeds. A feed heading must be accompanied by at least three right-side controls that stay in place across samples. If the heading immediately collapses, the second sample also needs a familiar navigation bar and at least four controls. A stack of bright shapes alone cannot start a detection.
+
+Two familiar navigation icons can keep a visit active while you scroll. On YouTube, a combination of navigation labels or a supported YouTube heading can also confirm the app when icons are unclear. A Shorts tab alone cannot trigger a block. Sustained loss of the interface stops sharing and restores the Screen Time prompt, even without a feed detection. The prompt can show the reason for 45 seconds. You can also check the last message in **Settings → Block infinite feeds → the app name**. Hidden headings, language settings and layout changes can cause missed detections or early stops. Screen Time can cover an app but cannot select another tab in it.
+
+iOS provides full display frames during a session. Up to three times a second, the detector examines the title, right-side controls and bottom navigation locally. It uses Apple Vision for title recognition when controls are present. No screen content is saved or sent. Another app may briefly appear in these regions when switching. The detector ends a session after ten minutes or if frames stall. Unchanged-screen signals keep a healthy session running. Build 23 removes earlier icon data and the timed shield, retaining enabled protections.
+
+Build 22 retires the embedded browser. Old filtered favorites disappear without redirecting their widget links. To remove an earlier sign-in, open **Settings → Privacy and help → Clear old Instagram sign-in**. This option appears on upgrades from earlier versions after setup. It removes only the old website data saved inside Black&White Phone.
+
+## Support
+
+**Settings → Support this project** is the only way to open the support flow. Setup and feed interruptions return directly to the app. Upgrades clear all earlier reminder preferences. Optional tips, sharing and feedback remain available in Settings.
+
+## Verification
+
+Run from the repository root with Node, Python 3 and Swift installed.
+
+```sh
+npm test
+```
+
+This checks the Xcode target graph, build settings, plists, entitlements, bundled privacy policy, icon and scheme. It parses Swift and runs the portable favorites, migration, support history, feed detection, usage and scheduling tests. Linux also tests feed launches, exits and the real rule stores with simulated Screen Time services. These checks do not compile Apple frameworks.
+
+On an Apple silicon Mac, run the following for the unsigned device build, simulator and rendered widget tests. The [iPhone release workflow](../.github/workflows/ios.yml) runs them for iOS pull requests and manual dispatches. They use no distribution credentials.
+
+```sh
+npm run build:device
+npm run test:ui
+npm run test:widget
+```
+
+The simulator runner creates and removes a dedicated iPhone simulator. It captures screenshots and test results under `ios/build/`. Simulator builds allow inspection of the editors with enforcement disabled.
+
+The EAS `device-checked` profile runs the same tests as `simulator-ui` and signs a device build using the local development credentials.
+
+The EAS `simulator-ui` profile runs the Swift checks, UI tests, unsigned device compile and six widget layout checks before packaging the simulator app. The separate device compile covers code excluded from the simulator, including the Screen Time picker. To retrieve the build logs, screenshots and Xcode result bundle, use the build ID printed by EAS.
+
+```sh
+npx eas-cli@latest build --platform ios --profile simulator-ui
+npx eas-cli@latest build:download --build-id "$BUILD_ID" --all-artifacts
+```
 
 ## Build for the App Store
 
@@ -15,13 +89,13 @@ Use the linked [Expo project](https://expo.dev/accounts/trueblueinteractive/proj
 | Target | Bundle ID | Capabilities |
 | --- | --- | --- |
 | BlackWhitePhone | `dev.blackwhite.phone` | App Groups, Family Controls |
-| FavoritesWidget | `dev.blackwhite.phone.FavoritesWidget` | App Groups |
+| FavoritesWidget (Favorites, Focus Switch and Control) | `dev.blackwhite.phone.FavoritesWidget` | App Groups |
 | ScreenTimeMonitor | `dev.blackwhite.phone.ScreenTimeMonitor` | App Groups, Family Controls |
 | UsageReport | `dev.blackwhite.phone.UsageReport` | Family Controls |
 | ShieldConfiguration | `dev.blackwhite.phone.ShieldConfiguration` | App Groups, Family Controls |
 | ShieldAction | `dev.blackwhite.phone.ShieldAction` | Family Controls |
 
-Use `group.dev.blackwhite.phone` for every target that uses App Groups. Request [Family Controls distribution](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement) for the main app and each of the four Screen Time extensions. Each target has its own provisioning profile.
+Use `group.dev.blackwhite.phone` for every target that uses App Groups. Request [Family Controls distribution](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement) for the main app and the four Screen Time extensions. The widget routes Focus actions through the main app. Each target has its own provisioning profile.
 
 For testing on a registered iPhone, sign into the publisher’s Expo account if prompted. Open the device registration page on the test iPhone when the CLI supplies its link, then run the preview build command.
 
@@ -33,7 +107,7 @@ npx eas-cli@latest build --platform ios --profile preview
 Before distribution approval, the registered development iPhone can run the full Release configuration with Apple Development signing. The local `device-development` profile uses the target profiles and identity referenced by the ignored `credentials.json`. The signing files are kept under the ignored `.release/ios-development/` directory.
 
 ```sh
-npx eas-cli@latest build --platform ios --profile device-development
+npx eas-cli@latest build --platform ios --profile device-checked
 ```
 
 For TestFlight and App Store Connect, create the app record, build with the same Apple team, and select the finished production build when running the submission command.
@@ -43,29 +117,8 @@ npx eas-cli@latest build --platform ios --profile production
 npx eas-cli@latest submit --platform ios
 ```
 
-Build numbers and versions are local. Before the next upload, set the same `CFBundleVersion` and `CFBundleShortVersionString` in the app and all five extension plists. Expo runs the Swift checks before archiving. Run `npm test` locally when a Swift toolchain is installed. On an Apple silicon Mac, `npm run test:widget` also renders the fitting layout with different heights, font sizes, and names. The optional `simulator` profile archives the Release configuration and retains those layout images as build artifacts.
+Build numbers and versions are local. Before the next upload, set the same `CFBundleVersion` and `CFBundleShortVersionString` in the app and all five extension plists. The app target includes `PrivacyInfo.xcprivacy` declaring `UserDefaults` (`CA92.1`). Expo runs `npm test` before archiving.
 
-## Tips
+## Before distribution
 
-Settings → Support this project (`SupportScreen` in `SettingsExtras.swift`) asks Donate? and lists three consumable In-App Purchases, `tip_small`, `tip_medium` and `tip_large`, with the names and prices set in App Store Connect. A tip unlocks nothing and is finished as soon as it is paid. Paying or choosing Maybe next time leads to Help others detox?, where Share on social media opens the share sheet. Not now leads to Request a feature?, which opens an email draft. There is no review step until the app has an App Store link. Until the products exist the page opens on that second question.
-
-## App links
-
-The catalog in `Shared/FavoriteCatalog.swift` stores each app’s link (`whatsapp://`, `music://`). Camera, Clock, Phone, Safari, Settings and Weather have no dependable public link, so they use an Open App shortcut that the user creates and names. Shortcuts shows briefly when they open, so setup keeps Phone and Camera in the Dock instead. Apple doesn’t document whether a widget link to another app opens that app directly or passes through Black&White Phone, so the app forwards a saved favorite’s link if iOS hands it over.
-
-## Check on a physical iPhone
-
-- With the three tip products created and a sandbox account, open Settings → Support this project. Check the three prices, pay one, check that Thank you appears above Help others detox?, and that the same tip can be paid again on the next visit. Check that Maybe next time leads there too.
-- Run onboarding once for each of the four goals (delete the app in between). Each should reach its first action within a minute: Reels opens the Block Reels & Shorts page; Block apps shows the Screen Time prompt, then Apple’s picker, then shields the chosen apps on Save; Limit opens Detox; Home Screen opens Favorites and returns to the checklist. Check the count-up, the same screen with Reduce Motion on, and what VoiceOver reads. Run it once with Show my real number: allow Screen Time and check that the result shows last week’s average, or the no-full-week line on a phone without one; decline once and check that the guess rows follow. Then run it once with several goals picked: the first one picked starts, and going back to the main list opens the next. Check that short pages sit centered and that long ones scroll at the largest text size.
-- From onboarding with the Home Screen goal, follow the Set up Home Screen checklist on iOS 17.4, 18, 26 and 27. Check every path and label: Edit or + for widgets, dragging the widget onto a new page, the page dots, the large icon size, the Color wallpaper and Newly Downloaded Apps. Check that favorites, the widget and grayscale tick themselves on return, and that hand ticks survive a relaunch. Record whether tapping a widget row opens the app directly or briefly shows Black&White Phone first.
-- On iOS 27, add the full-page Favorites widget. Check that it fills the page and fits more rows than the large one.
-- Tap each catalog app with **Test launch**. Record the result in the [release record](release.md) and remove links that fail. Check a Shortcut favorite, a missing Shortcut and a cold app launch from the widget.
-- Turn on Grayscale with the Black & white everything steps and the triple-click Accessibility Shortcut.
-- In Block Reels & Shorts, sign in to Instagram and YouTube (Google may refuse sign-in in an in-app browser; YouTube still works signed out). Confirm Reels and Shorts tabs and shelves are hidden, the Reels feed and Shorts links leave the viewer, DMs, posts, Stories, a shared reel and photo upload with the camera work, and sign-in survives a relaunch. Turn on Lock the apps and check the shield text when opening the real apps.
-- Add the Black&White Phone filter to an iPhone Focus with Block selected apps on. Turn that Focus on and off from Control Center and confirm the Focus switch follows both ways.
-- Verify the black app and widget, large text, VoiceOver and widget refresh. Confirm a favorite’s pause expires without opening until **Open** is tapped. Try canceling, dismissing the sheet and leaving the app mid-countdown.
-- Deny and revoke Screen Time access. Confirm Favorites stays usable and Focus shows access as unavailable. Reauthorize and reselect protected apps. Verify that Phone, Settings and the companion app can still be reached.
-- Create or edit a limit after using a selected app. Check that prior same-day usage counts. Verify threshold shielding during active use, via the system Home Screen, and through a favorite. Check the next local-day reset.
-- Exercise overnight start-day attribution, overlapping schedules and limits, ending one rule while another still shields, reboot, clock/time-zone changes, and day rollover. Screen Time callbacks depend on device use and iOS scheduling.
-- Compare the Screen Time report with the corresponding on-device Screen Time periods. Missing days and ambiguous device data should report unavailable. Check the daily used and remaining readout for a saved limit.
-- Capture the App Store screenshots from the working release candidate once the corresponding flows pass. Use the [listing draft and review instructions](release.md).
+Follow the [release checklist and physical iPhone test plan](release.md). The in-app [privacy policy](BlackWhitePhone/Privacy.md) must also be published at a public URL for App Store Connect. The app shares the public source repository. The review action needs a published numeric AppStoreID in the main Info.plist.

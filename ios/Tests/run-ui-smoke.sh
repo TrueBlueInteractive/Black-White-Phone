@@ -12,7 +12,13 @@ devices = [(runtime, device["deviceTypeIdentifier"]) for runtime, group in json.
            if device.get("isAvailable") and "iPhone" in device["name"] and device.get("deviceTypeIdentifier")]
 if not devices:
     raise SystemExit("No available iPhone simulator found")
-print(*sorted(devices)[-1])
+# Choose a compact portrait phone over the wide model when possible.
+preferred = ["iPhone-13-mini", "iPhone-16e", "iPhone-17e", "iPhone-17", "iPhone-17-Pro", "iPhone-18-Pro"]
+def rank(pair):
+    runtime, device = pair
+    model = device.rsplit(".", 1)[-1]
+    return (runtime, -preferred.index(model) if model in preferred else -len(preferred), device)
+print(*max(devices, key=rank))
 ')
 read -r ui_smoke_runtime ui_smoke_type <<< "$ui_smoke_template"
 ui_smoke_device=$(xcrun simctl create "BlackWhitePhone UI QA $$" "$ui_smoke_type" "$ui_smoke_runtime")

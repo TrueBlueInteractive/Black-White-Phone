@@ -13,8 +13,8 @@ android {
         applicationId = "dev.blackwhite.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 16
+        versionName = "1.0.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -75,8 +75,10 @@ dependencies {
     implementation("androidx.compose.ui:ui-android:1.9.3")
     implementation("androidx.compose.foundation:foundation-android:1.9.3")
     implementation("androidx.compose.animation:animation-android:1.9.3")
-    // Optional tips. The only Google Play library in the app; its network permissions are removed in the manifest.
+    // Optional tips and native reviews are handled by Google Play.
     implementation("com.android.billingclient:billing:9.2.1")
+    implementation("com.google.android.play:review:2.0.2")
+    implementation("com.google.android.play:review-ktx:2.0.2")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20180813")

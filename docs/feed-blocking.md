@@ -1,12 +1,12 @@
 # Feed blocking
 
-Block infinite feeds uses local Accessibility metadata to recognise specific short-video screens. It does not remove the destination's page or navigation button. It leaves a recognised page without changing the app's files.
+Block infinite feeds uses local Accessibility metadata to recognise specific short-video screens. It leaves a recognised page without changing the app's files or removing the destination's navigation button. The normal exits are listed below. A user who accepts the updated disclosure may occasionally see an optional Support page on exit.
 
 ## Recognition
 
 Resource identifiers below are exact and scoped to their owning package. Only visible matching controls count.
 
-| App | Required screen evidence | Action |
+| App | Required screen evidence | Normal exit |
 | --- | --- | --- |
 | YouTube (`com.google.android.youtube`) | Both `reel_player_page_container` and `reel_watch_player` | Back, or Home if Android rejects Back |
 | Instagram (`com.instagram.android`) | `clips_viewer_view_pager` or `root_clips_layout` | Back, or Home if Android rejects Back |
@@ -25,10 +25,28 @@ The TikTok Activity/window association is kept only in memory. It is cleared on 
 
 These are source-backed signatures, not verified support for every current app version. Missing required identifiers leave the app usable; reused identifiers in a later version could cause false matches. The regional TikTok package, Lite clients, cloned packages, browsers and other feed layouts have no rule. Do not add guessed resource names or copy the global signature to another package without measurement.
 
-The user requested implementation without phone testing. Live detection, Snapchat's return destination, TikTok's Home response and preservation of other screens still need real-app checks before claiming device coverage. The earlier disconnected-phone picker/cancellation checks remain a separate pending validation task.
+On 21 December 2026 the [Galaxy S23 demo](android-validation.md) confirmed that opening Shorts in YouTube 21.50.522 returned to YouTube Home. Other clients, alternate entry points and the multi-day Support redirect still need separate device checks.
 
-## Consent and validation
+## Consent and the optional Support page
 
-The existing setting now requires separate consent version 2 for its expanded app scope. Version 1 preferences still parse and retain the complete saved setup; they do not authorize the expanded inspection. After updating, enable Block infinite feeds and accept the updated disclosure. Limit-enforcement consent does not authorize feed inspection, and ordinary app launching needs neither.
+Feed inspection requires the enabled setting, a connected Accessibility service and version 2 feed consent. Version 1 preferences remain saved but need renewed consent for inspection. Limit enforcement alone never permits inspection.
 
-Unit coverage checks exact package boundaries, Snapchat navigation/Stories negatives, every missing TikTok required ID, each exclusion ID, Activity/window provenance and reset, old-consent rejection, and complete preference round trips for both consent versions. Host build and lint results belong in [Android validation](android-validation.md); no phone pass is implied by these tests.
+The updated feed disclosure explains that a blocked feed may occasionally open Support. Accepting it sets `feedSupportAllowed`. Earlier version 2 consent keeps normal blocking working with the usual exits. Reconnecting Accessibility alone does not grant permission for Support. A returning user can choose **Stop Reels and Shorts** again in setup or the goals list to read and accept the revised disclosure.
+
+After the setup invitation, the app waits for three distinct active days in a rolling seven-day window. The starting day is excluded. With updated consent, blocking enabled and the service connected, a device unlock (`ACTION_USER_PRESENT`) or a recognised feed attempt can count the local date once. **Only a recognised blocked feed can trigger a follow-up.** Returning Home never counts a day or opens Support. Unlocking alone, Settings and Detox cannot trigger a follow-up.
+
+The service must recognise and recheck the viewer using the rules above. If eligible, it can open Black&White Phone’s dismissible Support page instead of the normal exit. A failed launch falls back to the normal exit. If Android silently ignores the launch, the service rechecks the viewer before trying the normal exit. No notification or additional permission is needed.
+
+After a follow-up, manual Support visit or [native review request](android-build.md#testing-google-play-reviews), the next invitation requires at least five days and three new active days within a week. Dismissing an invitation also starts this waiting period. A feed block never requests the Play review card.
+
+Automatic invitations skip tips after a confirmed purchase, sharing after Android reports a destination selection and feedback after a listing or email handoff or the one-time Play review request. They stop when no steps remain. The app cannot verify whether anyone actually sent or posted anything. The [local support history](../app/src/main/java/dev/blackwhite/phone/data/SupportHistory.kt) stores the start and most recent prompt days, up to three recent active day numbers and flags, without app, window, feed, payment or recipient identifiers. **Settings → Support this project** remains available with the full flow.
+
+## Turning off feed blocking
+
+In Settings, tap the enabled **Block infinite feeds** switch. One popup asks you to type a continuous 99-word passage about scrolling habits. Matching letters turn green as you type. Incorrect letters appear in red with an underline. Tap **Find** to select the first typo or move the cursor to a missing letter. After correcting it, **Resume** returns to the end of the draft. Capitalisation and punctuation are optional. The field rejects a paste of the entire passage.
+
+Completing the passage enables **Turn off blocking**. Tap it to confirm. **Keep blocking** and Back discard the draft and leave blocking enabled. You can always revoke Accessibility in Android settings or uninstall without typing.
+
+## Validation
+
+Check recognition and exclusions, foreground changes, consent upgrades, the normal exit fallback, invitation timing and both ways to stop enforcement. Follow the [declaration and recording script](release/accessibility-declaration.md) for a real-device demonstration. Record results in [Android validation](android-validation.md).

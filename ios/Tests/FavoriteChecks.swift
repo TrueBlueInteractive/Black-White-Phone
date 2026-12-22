@@ -15,9 +15,11 @@ struct FavoriteChecks {
         precondition(Favorite(name: "Invalid", method: .link, destination: "https://") == nil)
         precondition(Favorite(name: "Invalid", method: .link, destination: "WhatsApp") == nil)
         let app = Favorite(name: "WhatsApp", method: .link, destination: "whatsapp://")!
-        precondition(app.launchURL.absoluteString == "whatsapp://" && app.widgetLink == app.launchURL)
+        precondition(app.launchURL.absoluteString == "whatsapp://")
         let paused = Favorite(name: "WhatsApp", method: .link, destination: "whatsapp://", pauseSeconds: 10)!
-        precondition(paused.widgetLink == paused.widgetURL)
+        precondition(Favorite.resolve(paused.widgetURL, in: [app, paused]) == paused)
+        precondition(Favorite.resolve(app.launchURL, in: [app]) == nil)
+        precondition(Favorite.resolve(URL(string: paused.widgetURL.absoluteString + "?url=example")!, in: [paused]) == nil)
         precondition(Favorite(name: " ", method: .shortcut, destination: "Open Maps") == nil)
         precondition(Favorite(name: "Invalid", method: .link, destination: "https://example.com", pauseSeconds: -1) == nil)
         precondition(Favorite(name: "Invalid", method: .link, destination: "https://example.com", pauseSeconds: Favorite.maximumPauseSeconds + 1) == nil)
@@ -52,28 +54,46 @@ struct FavoriteChecks {
             precondition(entry.linkFavorite != nil, "Invalid catalog link for \(entry.name)")
         }
         precondition(Set(FavoriteCatalogEntry.entries.map(\.name)).count == FavoriteCatalogEntry.entries.count)
-        for site in FeedSite.allCases {
-            precondition(FavoriteCatalogEntry.entries.contains { $0.link == site.link.absoluteString })
+        for link in ["file:///tmp/x", "javascript:alert(1)", "data:text/html,test", "blackwhitephone://focus", "App-Prefs:root"] {
+            precondition(Favorite(name: "Invalid", method: .link, destination: link) == nil)
         }
-        checkFeeds()
-        print("Favorite checks passed")
+        checkNativeFeeds()
+        let items = [app, staged, favorite]
+        precondition(FavoriteSearch(" ").results(in: items) == items)
+        precondition(FavoriteSearch(" STAGED ").results(in: items) == [staged])
+        precondition(FavoriteSearch("whats").results(in: items) == [app])
+        precondition(FavoriteSearch("Missing").results(in: items).isEmpty)
+        precondition(FavoriteSearch(" ").webURL == nil)
+        let query = "C++ & tea #1? 🫖"
+        let url = FavoriteSearch(query).webURL!
+        precondition(url.scheme == "https" && url.host == "www.google.com" && url.path == "/search")
+        precondition(url.absoluteString.contains("C%2B%2B"))
+        precondition(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "q", value: query)])
+        print("Favorite and search checks passed")
     }
 
-    private static func checkFeeds() {
-        func redirect(_ address: String) -> String? { FeedSite.redirect(for: URL(string: address)!)?.absoluteString }
-        precondition(redirect("https://www.instagram.com/reels/") == "https://www.instagram.com/")
-        precondition(redirect("https://www.instagram.com/reels/C1a2b3/") == "https://www.instagram.com/")
-        precondition(redirect("https://instagram.com/reels") == "https://www.instagram.com/")
-        precondition(redirect("https://www.instagram.com/reel/C1a2b3/") == nil)
-        precondition(redirect("https://www.instagram.com/reelsfan/") == nil)
-        precondition(redirect("https://www.instagram.com/direct/inbox/") == nil)
-        precondition(redirect("https://www.instagram.com.example.com/reels/") == nil)
-        precondition(redirect("https://m.youtube.com/shorts/abc123") == "https://m.youtube.com/watch?v=abc123")
-        precondition(redirect("https://www.youtube.com/shorts/abc123?feature=share") == "https://m.youtube.com/watch?v=abc123")
-        precondition(redirect("https://youtube.com/shorts/") == "https://m.youtube.com/")
-        precondition(redirect("https://m.youtube.com/watch?v=abc123") == nil)
-        precondition(redirect("https://notyoutube.com/shorts/abc123") == nil)
-        precondition(FeedSite.hidingScript.contains("ytm-reel-shelf-renderer") && FeedSite.hidingScript.hasSuffix("})();"))
+    private static func checkNativeFeeds() {
+        let roots = ["Instagram": "instagram", "YouTube": "youtube", "Snapchat": "snapchat", "TikTok": "snssdk1233"]
+        for (name, scheme) in roots {
+            let entries = FavoriteCatalogEntry.matching(name)
+            precondition(entries.count == 1 && entries[0].link == "\(scheme)://")
+            precondition(entries[0].linkFavorite?.nativeFeedScheme == scheme)
+        }
+        for scheme in Array(roots.values) + ["tiktok"] {
+            for suffix in [":", ":/", "://", ":///"] {
+                let link = " \(scheme.uppercased())\(suffix) "
+                precondition(Favorite(name: "Renamed", method: .link, destination: link)?.nativeFeedScheme == scheme)
+            }
+            for suffix in [":profile", "://profile", ":///reels", ":////", "://?q=1", "://#tab", "://?", "://#", "://:123"] {
+                precondition(Favorite(name: "Custom", method: .link, destination: scheme + suffix)?.nativeFeedScheme == nil)
+            }
+        }
+        precondition(Favorite(name: "Instagram", method: .shortcut, destination: "instagram://")?.nativeFeedScheme == nil)
+        precondition(Favorite(name: "Instagram", method: .link, destination: "https://instagram.com/")?.nativeFeedScheme == nil)
+        precondition(Favorite(name: "TikTok", method: .link, destination: "tiktok-example://")?.nativeFeedScheme == nil)
+        for path in ["instagram", "youtube", "instagram?url=x"] {
+            precondition(Favorite(name: "Retired", method: .link, destination: "blackwhitephone://feed/" + path) == nil)
+        }
     }
 
     private static func checkStore(favorite: Favorite, shortcut: Favorite, edited: Favorite) throws {
@@ -81,27 +101,70 @@ struct FavoriteChecks {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        precondition(FavoriteStore.load(in: directory).isEmpty)
+        func check(_ expected: [Favorite]) throws {
+            let loaded = try FavoriteStore.load(in: directory)
+            precondition(loaded == expected)
+        }
+
+        try check([])
+        let file = directory.appendingPathComponent("favorite.json")
+        let native = Favorite(name: "My photos", method: .link, destination: "instagram://", pauseSeconds: 30)!
+        let namedShortcut = Favorite(name: "Saved shortcut", method: .shortcut, destination: "blackwhitephone://feed/youtube", isOnHome: false)!
+        let kept = [native, namedShortcut, favorite]
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as! [[String: Any]]
+        let instagramToken = UUID()
+        let youtubeID = UUID()
+        var instagram: [String: Any] = [
+            "id": UUID().uuidString, "name": "Custom name", "widgetToken": instagramToken.uuidString,
+            "method": "link", "destination": "blackwhitephone://feed/instagram"
+        ]
+        let youtube: [String: Any] = [
+            "id": youtubeID.uuidString, "name": "YouTube without Shorts", "method": "link",
+            "destination": "blackwhitephone://feed/youtube"
+        ]
+        try JSONSerialization.data(withJSONObject: [instagram, encoded[0], youtube, encoded[1], encoded[2]]).write(to: file)
+        let migrated = try FavoriteStore.load(in: directory)
+        precondition(migrated == kept)
+        precondition(Favorite.resolve(native.widgetURL, in: migrated) == native)
+        for token in [instagramToken, youtubeID] {
+            precondition(Favorite.resolve(URL(string: "blackwhitephone://favorite/\(token.uuidString)")!, in: migrated) == nil)
+        }
+        try FavoriteStore.save(migrated, in: directory)
+        try check(kept)
+        instagram["widgetToken"] = native.widgetToken.uuidString
+        try JSONSerialization.data(withJSONObject: [instagram, encoded[0]]).write(to: file)
+        do {
+            _ = try FavoriteStore.load(in: directory)
+            preconditionFailure("Reused the retired favorite’s widget token")
+        } catch FavoriteStore.Failure.damaged {}
 
         let ordered = [shortcut, favorite]
-        precondition(FavoriteStore.save(ordered, in: directory))
-        precondition(FavoriteStore.load(in: directory) == ordered)
-        precondition(FavoriteStore.visibleFavorites(in: directory) == ordered)
-
-        var staged = shortcut
-        staged.isOnHome = false
-        precondition(FavoriteStore.save([staged, favorite], in: directory))
-        precondition(FavoriteStore.load(in: directory) == [staged, favorite])
-        precondition(FavoriteStore.visibleFavorites(in: directory) == [favorite])
-        var restored = FavoriteStore.load(in: directory)
-        restored[0].isOnHome = true
-        precondition(restored[0].id == shortcut.id && restored[0].widgetURL == shortcut.widgetURL)
-        precondition(FavoriteStore.save(restored, in: directory))
-        precondition(FavoriteStore.visibleFavorites(in: directory) == ordered)
-        precondition(!FavoriteStore.save([shortcut, edited], in: directory))
-        precondition(FavoriteStore.load(in: directory) == ordered)
-        precondition(FavoriteStore.save([favorite, edited], in: directory))
-        precondition(FavoriteStore.load(in: directory) == [favorite, edited])
-        precondition(FavoriteStore.save([], in: directory) && FavoriteStore.load(in: directory).isEmpty)
+        try FavoriteStore.save(ordered, in: directory)
+        try FavoriteStore.resetDamagedList(in: directory)
+        try check(ordered)
+        var hidden = shortcut
+        hidden.isOnHome = false
+        precondition(Favorite.resolve(shortcut.widgetURL, in: [hidden]) == nil)
+        precondition(Favorite.resolve(shortcut.widgetURL, in: [edited]) == nil)
+        try FavoriteStore.save([hidden, favorite], in: directory)
+        try check([hidden, favorite])
+        do {
+            try FavoriteStore.save([shortcut, edited], in: directory)
+            preconditionFailure("Accepted two records with the same id")
+        } catch FavoriteStore.Failure.damaged {}
+        try check([hidden, favorite])
+        try FavoriteStore.save([], in: directory)
+        try check([])
+        try Data("corrupt".utf8).write(to: directory.appendingPathComponent("favorite.json"))
+        do {
+            _ = try FavoriteStore.load(in: directory)
+            preconditionFailure("Treated corrupt data as an empty collection")
+        } catch FavoriteStore.Failure.damaged {}
+        try FavoriteStore.resetDamagedList(in: directory)
+        try check([])
+        do {
+            try FavoriteStore.resetDamagedList(in: nil)
+            preconditionFailure("Missing App Group must fail safely")
+        } catch FavoriteStore.Failure.unavailable {}
     }
 }

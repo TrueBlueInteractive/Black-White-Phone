@@ -1,5 +1,89 @@
 # Android validation and performance
 
+## Native Google Play reviews — 21 December 2026
+
+The working tree adds the [Google Play in-app review flow](android-build.md#testing-google-play-reviews) after the 1.0.13 submission below. Debug and instrumentation APKs compiled. All 223 debug unit tests passed. Four new tests cover incomplete setup, calendar boundaries, exclusion after a feedback handoff, the one-time reservation across recreation, the Support cooldown and cleanup. Debug lint reported 0 errors and 19 warnings.
+
+The merged debug manifest and the packaged debug APK inspected with `aapt2 dump permissions` both omit `android.permission.INTERNET`. The Play dialog wrapper is non-exported. The runtime notices list 78 binary dependencies. The unsigned optimized release APK built with all 223 release unit tests passing, zero lint errors and 19 warnings. R8 needed a rule specific to the missing NoNullnessRewrite parameter annotation in Play Review KTX. The optimized APK also omits INTERNET. No review was submitted and no new release was uploaded. An [eligible internal test install](https://developer.android.com/guide/playcore/in-app-review/test) is still needed for the real card.
+
+## Android 1.0.13 (16) Accessibility demo — 21 December 2026
+
+Recorded the [Play demonstration](release/accessibility-declaration.md#what-the-recording-shows) on a Galaxy S23 (SM-S911B, Android 17). An isolated install used `dev.blackwhite.phone.review` and a service label ending in “(demo)”. Its `classes.dex` and the signed release APK’s `classes.dex` had the same SHA-256 digest, `598d104c99c58b91ff79e7a5424eeda37cd2949c0cc25cf98561a371e6a40742`. Package identity and Play offer availability differ.
+
+With the original service paused, the demo service returned YouTube 21.50.522 from Shorts to YouTube Home and blocked a Calculator launch under Focus. The recording includes declining and reopening the feed disclosure, the Android grant, dismissing setup Support, cancelling the typing popup and revoking the service in Android. The demo did not exercise a multi-day Support redirect, a real payment or other feed apps.
+
+Removed the demo package and device recordings, restored YouTube to disabled and verified the original Accessibility service was bound again. The existing app data and launcher were preserved. The captioned MP4 and checksum are retained locally under `releases/candidates/1.0.13/review/`.
+
+## Feed blocking confirmation popup — 21 December 2026
+
+All 219 debug unit tests passed, including eight checks for the continuous passage, per-letter feedback, corrections and bulk edits. The targeted Android 16 test passed twice after the test was updated to wait for the popup before sending Back and to check a real replacement keystroke. It verified cancellation, Find, Resume, the completed passage, explicit confirmation and re-enabling.
+
+On a 360 × 800 dp emulator with the keyboard open, matching letters appeared green and the deliberate typo appeared red and underlined in both the reference and the draft. Find selected the typo after it scrolled off screen. Resume returned to the end of the draft. After all 99 words matched, Keep blocking left the saved switch on. The S23 installation and production bundle predate this change.
+
+## Feed permission page — 21 December 2026
+
+The Android debug build passed 215 unit tests and five targeted Android 16 emulator tests. The checks covered the GitHub destination without granting consent, decline and recovery, tutorial playback, typed confirmation, queued goals, and new and existing feed consent with Accessibility connected. The test intercepted the GitHub intent. It did not load the website.
+
+At 360 × 800 dp the full disclosure fit above both actions at default text size. At 135% text size the body scrolled independently and both actions stayed visible. The previously signed 1.0.12 bundle and the S23 test installation predate this change.
+
+## Android 1.0.12 (14) follow-ups on blocked feeds only — 20 December 2026
+
+Only a recognized feed block can trigger a follow-up after the updated disclosure is accepted. Production still requires three active days within a week after the setup invitation. A follow-up or manual Support visit starts a five-day pause and requires three fresh active days. Returning Home neither opens Support nor counts as activity.
+
+All 215 production unit tests passed in both debug and release. Release lint reported 14 warnings and no errors. Bundletool validated the signed AAB. All 140 signed entries matched the upload certificate. The embedded mapping, APK and AAB compiled code, tutorial, permissions and absence of the device-specific timing were verified. AAB SHA-256 is `0cb37a4b45923f92aa3b48543695994b4cbeee67e9428673ec18363db2dc8811`.
+
+The Android 16 emulator timed out starting the first instrumentation run under memory pressure. All 13 tests passed on rerun, including the three typed passages, cancellation, tutorial and support actions. Two additional tests with Accessibility connected passed on the separate device test build. They covered fresh consent and renewed consent with existing feed protection.
+
+Both builds stayed on Home across repeated returns even with an eligible follow-up. An offline test activity simulated a viewer and an ordinary page. Only the viewer triggered the redirect. Completed actions were skipped. Earlier consent and fully completed flows kept normal blocking. The separate device build opened Support on the third recognized attempt, with ordinary blocking on attempts one, two and four. A unit test checked its 72-hour boundary. The installed test APK hash matched on the S23 and the first onboarding question was visible.
+
+Live social feeds and Play payments were not exercised. Update the [Accessibility declaration and demonstration](release/accessibility-declaration.md) before submitting to Play.
+
+## Android 1.0.11 (13) support follow-ups and feed confirmation — 20 December 2026
+
+All 215 unit tests passed in both debug and release, including all eight combinations of completed support actions, date windows, recovery of delayed purchases, earlier consent and typing validation. Release lint reported zero errors and 14 warnings. Bundletool validated the signed AAB. All 140 signed content entries matched the upload certificate. The embedded R8 mapping matched the archive and the APK and AAB had identical compiled code. The receiver for the Android share chooser is private. The manifest contains neither notification nor Internet permission. AAB SHA-256 is `52b9aa6a0c5556e86114c73034cf6a4c04a04f45235e3a84544b04471d60721c`.
+
+On the disposable Android 16 emulator, 13 instrumentation checks passed without Accessibility and three passed with the service connected. They covered the consent and typing flow, including cancellation, bulk paste rejection, all three passages and re-enabling, chooser callbacks, setup goals, support actions, donation rows and tutorial playback.
+
+The follow-up checks used simulated days and local completion flags. A temporary offline activity exposed a matching viewer ID or an ordinary screen. The ordinary screen stayed open. A matching viewer led a donor directly to sharing, or to feedback after sharing. The next match exited normally. Earlier consent and fully completed support steps kept normal blocking. As default Home, the launcher offered just sharing when that was the remaining step and returned to Home normally on the next visit. The emulator's previous launcher and Accessibility settings were restored.
+
+No real social feed, live Play payment, public review, email or social post was used. The changed Accessibility use still needs an updated [declaration and demonstration](release/accessibility-declaration.md) for Play review.
+
+## Android 1.0.10 (12) production bundle — 20 December 2026
+
+The signed AAB includes the **Donate?** heading, the single sentence about helping people scroll less, all three tip IDs and the Accessibility tutorial. The compiled Android code matches the revised 1.0.9 APK installed on the Galaxy S23. The 1.0.10 APK differs from that APK only in the manifest version name and code among the packaged files.
+
+All 201 release unit tests passed. Release lint reported zero errors and 14 warnings. Bundletool validated the AAB, all 140 signed content entries matched the upload certificate and the embedded R8 mapping matched the archived file. The AAB SHA-256 is `79d52024c9b4cb866e2abf060b1fc809914a6b06951cfdea4c7b5e8dc0ffc0a1`. No Play upload or live purchase was performed.
+
+## Android 1.0.9 (11) and the Donate page — 20 December 2026
+
+Setup now goes directly to Donate after at least one successful goal and all selected goals have been attempted. Back and Not now end the prompt. Settings → Support this project retains the share and review steps.
+
+All 201 unit tests passed in both debug and release. Seventeen instrumentation checks passed on a disposable Android 16 emulator. They covered all four setup goals, cancellation, recreation, the goal queue, the two donation entry points, external support actions, Internet permission and tutorial playback. The Focus and feed checks ran with the debug Accessibility service connected. The emulator’s original Accessibility settings were restored. The donation checks used local €1, €5 and €10 offers. A live Play purchase was not tested.
+
+On a fresh installation of the signed APK without prices, saving the first favorite led directly to the project description and share action. Not now opened the Home swipe guide without a review prompt.
+
+Release lint reported zero errors and 14 warnings. Bundletool validated the AAB and all 140 signed content entries matched the upload certificate. The embedded R8 mapping matched the archive. The signed APK and AAB both contain the same 669,071-byte Accessibility tutorial and the new open-source project description. The AAB SHA-256 is `000cc95edd6daf50911a141fdf0e225960594c9448895959efc612dbdf2b493c`.
+
+## Android 1.0.8 (10) and the Accessibility tutorial — 20 December 2026
+
+The app includes an eight-second, silent Samsung example prepared from the supplied recording. The edit removes other installed app names, highlights the three controls and leaves Android’s request visible. The same 669,071-byte video is present in the signed APK and AAB.
+
+All 201 debug and release unit tests passed. Eight checks passed on a disposable Android 16 emulator, covering the recording, consent, recovery, permission links, setup goals and the absence of Internet access. Both playback tests also passed in landscape. The signed app played the tutorial from the feed disclosure. An in-place installation of the final signed APK retained setup, played the tutorial from Settings → Permissions and returned there with Done. These checks did not enable Accessibility.
+
+Release lint reported zero errors and 14 warnings. Bundletool validated the AAB, all 140 entries matched the upload certificate and the embedded R8 mapping matched the archive. The AAB SHA-256 is `ac20584db71cb247fc37e4988433a8e6a0ab9ad6b45db027af2b456fedfb2928`.
+
+## Android 1.0.7 (9) and optional tips — 20 December 2026
+
+All 201 tests passed in both debug and release. `TipCheckoutTest` covers duplicate taps, cancellation, launch failure, pending and completed payments, overlapping Play callbacks, retry after failed consumption and ignoring unrelated purchases. `SettingsStoreTest` checks that the invitation flag survives a restart and older settings load without it.
+
+Twelve checks passed on a fresh Android 16 emulator using the debug and test APKs with AndroidJUnitRunner. Four `SupportInvitationTest` cases covered saving or cancelling favorites, accepting or dismissing the invitation, recreation, multiple goals and setting an opening pause through the app menu. Three `OnboardingUiTest` cases checked first run, skipping permissions, going back and completing the goal queue. `DonationScreenTest` exercised three sample offers, selection, the disabled state during checkout, cancellation, skip and Back. The three `SupportActionsIntentTest` cases checked support navigation and intercepted external actions. `WebSearchTest.launcherCannotMakeAutocompleteNetworkRequests` confirmed that the installed app still lacks Internet permission.
+
+Two additional `SupportInvitationTest` cases passed with the emulator’s debug Accessibility service connected, bringing the total to 14. The invitation waited for active Focus blocking and for feed consent. After dismissing it for feed blocking, setting up favorites did not show it again. The emulator’s original Accessibility settings were restored.
+
+Release lint reported 14 warnings and no errors. Bundletool validated the signed bundle. All 139 entries matched the upload certificate. The embedded mapping matched the archived R8 mapping. The manifest targets API 36, includes Play Billing and omits Internet permission. The archive contains the three tip IDs and the confirmation for each goal. The AAB SHA-256 is `78083a0262103d664ae16aee1bdb1478d68646cd644d89fcac05f249eec08383`.
+
+Play Console listed one active purchase option each for `tip_small`, `tip_medium` and `tip_large` after activation. Before saving, all 33 EUR rows for each product were checked against €1, €5 and €10 respectively. The emulator used local fixtures and intercepted intents. The [Play license tester checks](android-build.md#testing-tips) for in-app prices, payment and repurchase remain open.
+
 ## Permission recovery and signed 1.0.4 — 29 October 2026
 
 Settings → More → Permissions opens a dedicated page with live Android grant/connection states and five direct settings links. Back restores Settings with More expanded. Saved schedules stay visible, editable and switchable while access is unavailable, showing paused status and app-blocking setup. Accessibility recovery preserves saved consent and distinguishes missing access from a disconnected service. Existing connected access uses I agree · Continue when app-blocking consent is still needed, without reopening Android settings. Microphone denial, a revoked-access exception or the recognizer's permission error opens Open app permissions / Keep typing, preserves the draft and waits for another explicit voice tap after settings.

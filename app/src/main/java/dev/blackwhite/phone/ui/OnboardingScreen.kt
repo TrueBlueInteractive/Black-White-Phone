@@ -241,12 +241,61 @@ fun OnboardingScreen(step: SetupPermission, restoring: Boolean, busy: Boolean,
         SetupPermission.APP_LIMITS -> R.drawable.onboarding_limits
         SetupPermission.DO_NOT_DISTURB -> R.drawable.onboarding_quiet
     }
-    PermissionSetupScreen(title, purpose, instruction, action, illustration, restoring && step != SetupPermission.APP_LIMITS, busy, onAllow, onSkip)
+    PermissionSetupScreen(title, purpose, action, illustration, restoring && step != SetupPermission.APP_LIMITS, busy, onAllow, onSkip,
+        showAccessibilityTutorial = step == SetupPermission.APP_LIMITS && !connected) {
+        Copy(instruction, Modifier.padding(8.dp), size = 14)
+    }
 }
 
 @Composable
-internal fun PermissionSetupScreen(title: String, purpose: String, instruction: String, action: String,
-    illustration: Int, restoring: Boolean, busy: Boolean, onAllow: () -> Unit, onSkip: () -> Unit) {
+internal fun FeedPermissionScreen(permissions: PermissionStatus, consented: Boolean, showSupport: Boolean,
+    busy: Boolean, onAllow: () -> Unit, onSkip: () -> Unit, onSourceCode: () -> Unit) {
+    val connected = permissions.serviceConnected
+    val purpose = when {
+        connected && consented -> "Android Accessibility is ready to block feeds."
+        connected -> "Android Accessibility is on. We need your permission to use it for feed blocking."
+        permissions.accessibilityEnabled -> "Android Accessibility is on but disconnected. Reconnect Black&White Phone in settings to block feeds."
+        else -> "We need Android Accessibility permission to close feeds for you."
+    }
+    val action = when {
+        connected && consented -> "Enable feed blocking"
+        connected -> "I agree · Enable feed blocking"
+        consented -> "Open Accessibility settings"
+        else -> "I agree · Open system settings"
+    }
+    PermissionSetupScreen("Block infinite feeds", purpose, action, illustration = null, restoring = false,
+        busy = busy, onAllow = onAllow, onSkip = onSkip, showAccessibilityTutorial = !connected) {
+        FeedDisclosureSection("Your privacy") {
+            Copy("We check app, window and control IDs to spot feeds. These IDs stay on your phone. " +
+                "We never read or save messages, feed text or videos.", size = 14)
+        }
+        TextRow("Our app is open source",
+            "Anyone can see how we use this permission and improve the code on GitHub.",
+            enabled = !busy, onClick = onSourceCode)
+        FeedDisclosureSection("How blocking works") {
+            Copy("We use Back or Home to exit Reels, Shorts, Spotlight and supported TikTok feeds. " +
+                "App updates can affect detection.", size = 14)
+            if (showSupport) {
+                Copy("After three active days, a blocked feed may open Support instead. " +
+                    "You can skip it. Completed steps stay hidden.", size = 14)
+            }
+            Copy("To stop blocking, type one passage in the app or turn off Accessibility in Android settings.", size = 14)
+        }
+    }
+}
+
+@Composable
+private fun FeedDisclosureSection(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Copy(title, Modifier.semantics { heading() }, weight = FontWeight.Medium)
+        content()
+    }
+}
+
+@Composable
+private fun PermissionSetupScreen(title: String, purpose: String, action: String,
+    illustration: Int?, restoring: Boolean, busy: Boolean, onAllow: () -> Unit, onSkip: () -> Unit,
+    showAccessibilityTutorial: Boolean, details: @Composable () -> Unit) {
     val palette = LocalPalette.current
     val scroll = key(title) { rememberScrollState() }
     BackHandler(enabled = !busy, onBack = onSkip)
@@ -255,13 +304,16 @@ internal fun PermissionSetupScreen(title: String, purpose: String, instruction: 
         BackToolbar("Back", onSkip)
         Column(Modifier.weight(1f).contentMargins().align(Alignment.CenterHorizontally)
             .verticalScroll(scroll).padding(vertical = 12.dp)) {
-            val imageColors = ColorMatrix().apply { setToSaturation(0f) }
-            Image(painterResource(illustration), contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(180.dp), colorFilter = ColorFilter.colorMatrix(imageColors))
+            if (illustration != null && !showAccessibilityTutorial) {
+                val imageColors = ColorMatrix().apply { setToSaturation(0f) }
+                Image(painterResource(illustration), contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().height(180.dp), colorFilter = ColorFilter.colorMatrix(imageColors))
+            }
             Copy(title, Modifier.padding(8.dp).semantics { heading() }, size = 26, weight = FontWeight.Medium)
             if (restoring) Copy("Access is off. Allow it again to use this feature.", Modifier.padding(8.dp))
             Copy(purpose, Modifier.padding(8.dp))
-            Copy(instruction, Modifier.padding(8.dp), size = 14)
+            if (showAccessibilityTutorial) AccessibilityTutorial(enabled = !busy)
+            details()
         }
         Column(Modifier.contentMargins().align(Alignment.CenterHorizontally).padding(bottom = 12.dp)) {
             Action(if (busy) "Please wait…" else action, Modifier.fillMaxWidth(),

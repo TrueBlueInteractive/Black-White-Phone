@@ -2,393 +2,276 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import DeviceActivity
 import FamilyControls
 import SwiftUI
-import UIKit
-import WidgetKit
 
-// What the person came for. The first one picked decides which rows lead the main list. First launch opens
-// each picked goal's page in turn, the next as soon as the person is back on the main screen.
-enum OnboardingGoal: String, CaseIterable {
-    case reels, blockApps, limits, home
+enum SetupGoal: String {
+    // Retain monochrome so previously queued setup steps still resolve.
+    case reels, focus, limits, home, monochrome
+
+    static var choices: [Self] {
+        if #available(iOS 27.0, *) { return [.reels, .focus, .limits, .home] }
+        return [.focus, .limits, .home]
+    }
 
     var title: String {
         switch self {
         case .reels: "Stop Reels and Shorts"
-        case .blockApps: "Block distracting apps"
+        case .focus: "Block distracting apps"
         case .limits: "Limit app time"
-        case .home: "Black & white Home Screen"
+        case .home: "Black & white Home screen"
+        case .monochrome: "Make my iPhone black and white"
         }
     }
 }
 
-// First launch: how long, what it adds up to, and what for. The time is Screen Time's own figure once
-// the person allows it, and their guess when they do not. The last button starts the picked goals.
+struct SetupIllustration: View {
+    let name: String
+    var body: some View {
+        Image(decorative: name)
+            .resizable()
+            .scaledToFit()
+            .saturation(0)
+            .frame(maxWidth: .infinity)
+            .frame(height: 180)
+            .accessibilityHidden(true)
+    }
+}
+
 struct PhoneOnboarding: View {
-    /// The saved progress value that means onboarding is over.
-    static let done = 2
-
-    private enum Step { case usage, result, goal }
-
-    @Environment(\.colorScheme) private var scheme
+    private enum Step { case intro, choices, estimate, measured, goals, access }
     @ObservedObject private var authorization = AuthorizationCenter.shared
-    @ScaledMetric(relativeTo: .largeTitle) private var reportHeight = 220.0
-    @State private var step = Step.usage
-    @State private var guessing = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var step: Step = .intro
     @State private var hours = 4
-    @State private var goals: [OnboardingGoal] = []
-    private let finish: ([OnboardingGoal]) -> Void
-
-    /// `finish` gets the chosen goals in the order picked.
-    init(finish: @escaping ([OnboardingGoal]) -> Void) {
-        self.finish = finish
-    }
-
-    /// With Screen Time allowed there is nothing to ask, so its answer is the first page.
-    private var measured: Bool { authorization.authorizationStatus == .approved }
-    private var asking: Bool { step == .usage && !measured && !guessing }
-    private var canGoBack: Bool {
-        switch step {
-        case .usage: guessing
-        case .result: !measured
-        case .goal: true
-        }
-    }
+    @State private var usedEstimate = false
+    @State private var goals: [SetupGoal] = []
+    @State private var requesting = false
+    @State private var message: String?
+    @ScaledMetric(relativeTo: .title) private var titleSize = 26.0
+    @ScaledMetric(relativeTo: .body) private var goalSize = 18.0
+    let finish: ([SetupGoal]) -> Void
 
     var body: some View {
-        let palette = BWPalette(scheme: scheme)
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                if canGoBack {
+            HStack {
+                if step != .intro && step != .measured {
                     Button(action: back) {
                         Image(systemName: "arrow.backward")
-                            .font(.system(size: 20, weight: .regular))
+                            .font(.system(size: 20))
                             .frame(width: 48, height: 48)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Back")
                 }
                 Spacer()
+                Button { finish([]) } label: {
+                    Text("Skip setup")
+                        .font(.subheadline)
+                        .foregroundStyle(BWPalette.muted)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                }
             }
-            .frame(height: 48)
-            .padding(.horizontal, 12)
-            CenteredScroll {
-                switch step {
-                case .usage:
-                    if !measured {
-                        OnboardingHeading(title: "How long are you on your phone each day?")
-                        if asking {
-                            BWCopy("Reads Screen Time. It stays on this iPhone.", size: 14)
-                        } else {
-                            ForEach([2, 4, 6, 8], id: \.self) { choice in
-                                BWRow(choice == 8 ? "8 or more" : "\(choice) hours") {
-                                    hours = choice
-                                    step = .result
-                                }
-                            }
-                        }
+            .padding(.leading, 12)
+            .padding(.trailing, 32)
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        content
+                        if scrollActions { footer }
                     }
-                case .goal:
-                    OnboardingHeading(title: "What do you want?")
-                    ForEach(OnboardingGoal.allCases, id: \.self) { choice in
-                        FavoriteSelectionRow(choice.title, selected: goals.contains(choice),
-                                             states: ("Not picked", "Picked"), hints: ("Pick", "Unpick")) {
-                            if let index = goals.firstIndex(of: choice) {
-                                goals.remove(at: index)
-                            } else {
-                                goals.append(choice)
-                            }
-                        }
-                    }
-                case .result:
-                    if measured {
-                        // Only the report extension may read Screen Time, so it draws the number.
-                        DeviceActivityReport(.yearSum, filter: DeviceActivityFilter(
-                            segment: .daily(during: UsageWindows().recent), users: .all, devices: .init([.iPhone])))
-                            .frame(minHeight: reportHeight)
-                    } else {
-                        YearSum(secondsPerDay: TimeInterval(hours) * 3600)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: 600)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                }
+                .id(step)
+            }
+            if !scrollActions {
+                footer
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: 600)
+            }
+        }
+        .disabled(requesting)
+        .foregroundStyle(BWPalette.ink)
+        .tint(BWPalette.ink)
+        .background(BWPalette.paper.ignoresSafeArea())
+        .bwBackSwipe(perform: back)
+        .onChange(of: authorization.authorizationStatus, initial: true) { _, status in
+            #if !targetEnvironment(simulator)
+            if status.canManageScreenTime {
+                if step == .intro { step = .measured }
+            } else if step == .measured {
+                step = .choices
+            }
+            #endif
+        }
+    }
+
+    private var scrollActions: Bool {
+        verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
+    }
+
+    @ViewBuilder private var content: some View {
+        switch step {
+        case .intro, .choices:
+            heading("How long are you on your phone each day?")
+            if step == .intro {
+                BWCopy("Uses your last seven days of Screen Time. Your usage stays on this iPhone.", size: 14)
+            } else {
+                if let message { BWCopy(message, size: 14) }
+                ForEach([2, 4, 6, 8], id: \.self) { choice in
+                    BWRow(choice == 8 ? "8 or more" : "\(choice) hours", chevron: nil) {
+                        hours = choice
+                        message = nil
+                        step = .estimate
                     }
                 }
             }
-            VStack(spacing: 0) {
-                if asking {
-                    BWAction("Show my real number", primary: true, action: allowScreenTime)
-                    BWAction("Guess instead") { guessing = true }
-                } else if step == .result {
-                    BWAction("Continue", primary: true) { step = .goal }
-                } else if step == .goal {
-                    // Continue keeps its place and shows once a goal is ticked, so nothing has to explain a disabled button.
-                    BWAction("Continue", primary: true) { finish(goals) }
-                        .opacity(goals.isEmpty ? 0 : 1)
-                        .disabled(goals.isEmpty)
+        case .estimate:
+            YearSum(secondsPerDay: TimeInterval(hours * 3_600))
+                .accessibilityIdentifier("setupYearSum")
+        case .measured:
+            WakingDaysReport()
+        case .goals:
+            heading("What do you want?")
+            ForEach(SetupGoal.choices, id: \.self) { goal in
+                let selected = goals.contains(goal)
+                Button {
+                    if selected { goals.removeAll { $0 == goal } }
+                    else { goals.append(goal) }
+                } label: {
+                    HStack(spacing: 14) {
+                        BWCheckbox(checked: selected)
+                        Text(goal.title)
+                            .font(.system(size: goalSize))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(goal.title)
+                .accessibilityValue(selected ? "Checked" : "Unchecked")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .sensoryFeedback(.selection, trigger: selected)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 12)
-            .frame(maxWidth: 600)
-            .frame(maxWidth: .infinity)
+        case .access:
+            SetupIllustration(name: "onboarding_limits")
+            heading("Time for other things")
+            BWCopy("Stop distracting apps when your time is up.")
+            BWCopy("Screen Time tracks how long you use the apps you choose and pauses them at your limit. Your usage stays on this iPhone.", size: 14)
+            if let message { BWCopy(message, size: 14) }
         }
-        .foregroundStyle(palette.ink)
-        .tint(palette.ink)
-        .background(palette.paper.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Setup screen")
-        .onChange(of: measured, initial: true) { _, allowed in
-            if allowed && step == .usage { step = .result }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            switch step {
+            case .intro:
+                #if targetEnvironment(simulator)
+                BWAction("Guess instead", primary: true) { step = .choices }
+                #else
+                BWAction(requesting ? "Checking…" : "Show my real number", primary: true, action: requestAccess)
+                BWAction("Guess instead") { step = .choices }
+                #endif
+            case .choices:
+                // Reserve the action's height so the question stays centered.
+                Color.clear.frame(height: 56).accessibilityHidden(true)
+            case .estimate, .measured:
+                BWAction("Continue", primary: true) {
+                    usedEstimate = step == .estimate
+                    step = .goals
+                }
+                if step == .measured {
+                    // Only the report extension knows if a full week's data exists.
+                    BWAction("Guess instead") { step = .choices }
+                }
+            case .goals:
+                BWAction("Continue", primary: true, action: continueWithGoals)
+                    .disabled(goals.isEmpty)
+                    .opacity(goals.isEmpty ? 0 : 1)
+                    .accessibilityHidden(goals.isEmpty)
+            case .access:
+                BWAction(requesting ? "Checking…" : "Allow Screen Time access", primary: true, action: requestAccess)
+                BWAction("Not now", action: complete)
+            }
         }
+    }
+
+    private func continueWithGoals() {
+        guard !goals.isEmpty else { return }
+        #if !targetEnvironment(simulator)
+        if goals.contains(.limits), !authorization.authorizationStatus.canManageScreenTime {
+            step = .access
+            return
+        }
+        #endif
+        complete()
+    }
+
+    private func complete() {
+        // Like Android, keep the order of selection and finish in the limits editor.
+        let ordered = goals.filter { $0 != .limits } + goals.filter { $0 == .limits }
+        finish(ordered)
     }
 
     private func back() {
+        guard !requesting else { return }
+        message = nil
         switch step {
-        case .usage: guessing = false
-        case .result: step = .usage
-        case .goal: step = .result
+        case .intro, .measured: break
+        case .choices:
+            step = authorization.authorizationStatus.canManageScreenTime ? .measured : .intro
+        case .estimate: step = .choices
+        case .goals:
+            if usedEstimate { step = .estimate }
+            else { step = authorization.authorizationStatus.canManageScreenTime ? .measured : .choices }
+        case .access: step = .goals
         }
     }
 
-    private func allowScreenTime() {
-        Task {
-            // Declining falls back to a guess.
-            try? await AuthorizationCenter.shared.requestAuthorization(for: .individual)
-            if AuthorizationCenter.shared.authorizationStatus != .approved { guessing = true }
-        }
-    }
-}
-
-// A scrolling page body that centers short content in the space it has, the way the widget centers favorites.
-private struct CenteredScroll<Content: View>: View {
-    private let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: 600, alignment: .leading)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-            }
-        }
-    }
-}
-
-// Apps can't change the Home Screen, wallpaper or color filters, so these pages show the iPhone steps
-// as a checklist. Steps are grouped by where they happen, so each place is visited once.
-enum SetupStep: Int {
-    // The raw values are saved. Add new steps at the end.
-    case favorites, widget, pages, dock, largeIcons, wallpaper, newApps, grayscale, quickSwitch, darkMode
-
-    static let storageKey = "setupSteps"
-    private static let confirmedKey = "setupStepsConfirmed"
-    var bit: Int { 1 << rawValue }
-
-    /// Ticks a step the first time iOS confirms it. After that the person's own tick or untick wins,
-    /// because WidgetKit also counts Today View widgets and can report stale results.
-    static func confirm(_ step: SetupStep, in done: inout Int) {
-        let confirmed = UserDefaults.standard.integer(forKey: confirmedKey)
-        guard (confirmed & step.bit) == 0 else { return }
-        UserDefaults.standard.set(confirmed | step.bit, forKey: confirmedKey)
-        done |= step.bit
-    }
-
-    /// The steps that make the Home Screen. The gray ones are optional.
-    static var core: [SetupStep] {
-        // The large icon size, which hides the widget's name, arrived in iOS 18.
-        if #available(iOS 18, *) { return [.favorites, .widget, .pages, .dock, .largeIcons, .wallpaper, .newApps] }
-        return [.favorites, .widget, .pages, .dock, .wallpaper, .newApps]
-    }
-
-    static func progress(_ done: Int) -> String {
-        let count = core.filter { (done & $0.bit) != 0 }.count
-        return count == core.count ? "All done" : "\(count) of \(core.count) done"
-    }
-}
-
-struct HomeScreenSetup: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(SetupStep.storageKey) private var done = 0
-    let hasFavorites: Bool
-    let chooseFavorites: () -> Void
-
-    var body: some View {
-        BWPage(title: "Set up Home Screen") {
-            BWCopy("Your iPhone keeps its own Home Screen. These steps turn it into a calm, text-only one.")
-            BWCopy(SetupStep.progress(done), size: 14)
-
-            GuideSection("In this app")
-            SetupCheck(.favorites, "Choose your favorites",
-                       "Pick the apps you want close by and put them in order. Leave out Phone and Camera: they stay in the Dock.")
-            BWAction("Choose favorites", primary: true, action: chooseFavorites)
-
-            GuideSection("On your Home Screen")
-            BWCopy("Hold an empty area until the apps jiggle. Do these while they jiggle, then tap \(Labels.done).", size: 14)
-            SetupCheck(.widget, "Add the widget on its own page",
-                       "Swipe to your last page. \(Labels.addWidget), search for Black&White Phone, swipe to the largest Favorites widget and tap Add Widget. Drag the widget to the right edge of the screen until a new, empty page opens, then let go.")
-            SetupCheck(.pages, "Hide your other pages",
-                       "Tap the page dots above the Dock. Untick every page except the widget’s, then tap \(Labels.done). Their apps stay in App Library.")
-            SetupCheck(.dock, "Keep Phone and Camera in the Dock",
-                       "Tap – on each Dock icon you don’t need, then Remove from Home Screen. Phone and Camera have no app link, so they open faster from the Dock than from the widget. If Camera isn’t there, drag it in from App Library.")
-            if #available(iOS 18, *) {
-                SetupCheck(.largeIcons, "Hide the widget’s name",
-                           "Tap \(Labels.edit) → Customize and choose the large icon size. The name under the widget disappears, and so do app names.")
-            }
-
-            GuideSection("In Settings")
-            SetupCheck(.wallpaper, "Use a black wallpaper",
-                       "Open Settings → Wallpaper → Add New Wallpaper → Color. Choose black, swipe to the Solid style, then tap Add and Set as Wallpaper Pair.")
-            SetupCheck(.newApps, "Keep new apps off the Home Screen",
-                       "Open Settings → Home Screen & App Library and set Newly Downloaded Apps to App Library Only.")
-
-            GuideSection("Optional: make everything gray")
-            BWCopy("Your Home Screen is already black and white. These steps make apps gray too.", size: 14)
-            GraySteps()
-
-            GuideSection("Finding other apps")
-            BWCopy("Swipe down on the Home Screen to search, or swipe left past your last page for App Library.", size: 14)
-        }
-        .task(id: scenePhase) { await notice() }
-        .onChange(of: hasFavorites) { _, _ in Task { await notice() } }
-    }
-
-    private func notice() async {
-        if hasFavorites { SetupStep.confirm(.favorites, in: &done) }
-        let placed: Bool = await withCheckedContinuation { continuation in
-            WidgetCenter.shared.getCurrentConfigurations { result in
-                let widgets = (try? result.get()) ?? []
-                continuation.resume(returning: widgets.contains { $0.kind == FavoriteStore.widgetKind })
-            }
-        }
-        if placed { SetupStep.confirm(.widget, in: &done) }
-    }
-}
-
-// Some buttons changed between iOS versions, so the steps name the ones on this iPhone.
-private enum Labels {
-    static var edit: String {
-        if #available(iOS 27, *) { return "the brush at the top left" }
-        return "Edit"
-    }
-
-    static var done: String {
-        if #available(iOS 27, *) { return "✓" }
-        return "Done"
-    }
-
-    static var addWidget: String {
-        if #available(iOS 18, *) { return "Tap \(edit) → Add Widget" }
-        return "Tap + at the top left"
-    }
-
-    static var appearance: String {
-        if #available(iOS 27, *) { return "Appearance" }
-        return "Display & Brightness"
-    }
-}
-
-struct BlackAndWhiteSetup: View {
-    var body: some View {
-        BWPage(title: "Black & white everything") {
-            BWCopy("iPhone can show everything in gray. Apps can’t switch this for you, so set it once in Settings.")
-            GraySteps()
-        }
-    }
-}
-
-// Shown on both setup pages, which share their ticks.
-private struct GraySteps: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(SetupStep.storageKey) private var done = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SetupCheck(.grayscale, "Turn on grayscale",
-                       "Open Settings → Accessibility → Display & Text Size → Color Filters. Turn on Color Filters and choose Grayscale.")
-            SetupCheck(.quickSwitch, "Switch it with a triple-click",
-                       "Open Settings → Accessibility → Accessibility Shortcut and choose Color Filters. Triple-click the side button (the Home button on iPhone SE) to switch grayscale on or off.")
-            SetupCheck(.darkMode, "Use Dark mode",
-                       "Open Settings → \(Labels.appearance) and choose Dark so apps match the black Home Screen.")
-        }
-        .onChange(of: scenePhase, initial: true) { _, _ in noticeGrayscale() }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.grayscaleStatusDidChangeNotification)) { _ in
-            noticeGrayscale()
-        }
-    }
-
-    private func noticeGrayscale() {
-        if UIAccessibility.isGrayscaleEnabled { SetupStep.confirm(.grayscale, in: &done) }
-    }
-}
-
-private struct SetupCheck: View {
-    @AppStorage(SetupStep.storageKey) private var done = 0
-    @ScaledMetric(relativeTo: .body) private var titleSize = 17.0
-    @ScaledMetric(relativeTo: .body) private var markSize = 22.0
-    private let step: SetupStep
-    private let title: String
-    private let text: String
-
-    init(_ step: SetupStep, _ title: String, _ text: String) {
-        self.step = step
-        self.title = title
-        self.text = text
-    }
-
-    var body: some View {
-        let isDone = (done & step.bit) != 0
-        VStack(alignment: .leading, spacing: 0) {
-            Button { done ^= step.bit } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: markSize))
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.system(size: titleSize, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(8)
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isDone ? "Done" : "Not done")
-            .accessibilityHint(isDone ? "Marks this step as not done" : "Marks this step as done")
-            BWCopy(text, size: 14)
-        }
-        .padding(.top, 8)
-    }
-}
-
-struct GuideSection: View {
-    let title: String
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        BWCopy(title, size: 18)
-            .padding(.top, 16)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-private struct OnboardingHeading: View {
-    @ScaledMetric(relativeTo: .title) private var size = 26.0
-    let title: String
-
-    var body: some View {
+    private func heading(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: size, weight: .medium))
-            .tracking(-size * 0.015)
+            .font(.system(size: titleSize, weight: .medium))
+            .tracking(-titleSize * 0.015)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    private func requestAccess() {
+        guard !requesting else { return }
+        requesting = true
+        message = nil
+        let forLimits = step == .access
+        Task { @MainActor in
+            defer { requesting = false }
+            do {
+                try await authorization.requestAuthorization(for: .individual)
+                if authorization.authorizationStatus.canManageScreenTime {
+                    if forLimits { complete() }
+                    else { step = .measured }
+                    return
+                }
+            } catch {
+                // Both a declined request and an unavailable report have a manual path.
+            }
+            if forLimits {
+                message = "Access wasn’t granted. You can set it up later in Detox."
+            } else {
+                message = "Screen Time is unavailable. Choose your best estimate."
+                step = .choices
+            }
+        }
     }
 }

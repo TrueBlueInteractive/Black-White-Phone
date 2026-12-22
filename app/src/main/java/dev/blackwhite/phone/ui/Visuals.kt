@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class UiSymbol { BACK, CHEVRON, UP, DOWN, CLOSE, MICROPHONE }
+enum class UiSymbol { BACK, CHEVRON, UP, DOWN, CLOSE, MICROPHONE, PLAY }
 
 @Composable
 fun UiIcon(symbol: UiSymbol, modifier: Modifier = Modifier, size: Dp = 24.dp) {
@@ -42,6 +42,15 @@ fun UiIcon(symbol: UiSymbol, modifier: Modifier = Modifier, size: Dp = 24.dp) {
                     line(3f, 12f, 21f, 12f)
                 }
                 UiSymbol.CHEVRON -> path(listOf(Offset(9f, 5f), Offset(16f, 12f), Offset(9f, 19f)))
+                UiSymbol.PLAY -> {
+                    drawCircle(ink, 10f, Offset(12f, 12f), style = stroke)
+                    drawPath(Path().apply {
+                        moveTo(10f, 7.5f)
+                        lineTo(17f, 12f)
+                        lineTo(10f, 16.5f)
+                        close()
+                    }, ink)
+                }
                 UiSymbol.UP -> path(listOf(Offset(5f, 15f), Offset(12f, 8f), Offset(19f, 15f)))
                 UiSymbol.DOWN -> path(listOf(Offset(5f, 9f), Offset(12f, 16f), Offset(19f, 9f)))
                 UiSymbol.CLOSE -> { line(5f, 5f, 19f, 19f); line(19f, 5f, 5f, 19f) }

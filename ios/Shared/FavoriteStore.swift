@@ -25,25 +25,40 @@ enum FavoriteStore {
         #endif
     }
 
-    static func load(in directory: URL? = sharedDirectory) -> [Favorite] {
-        guard let file = directory?.appendingPathComponent("favorite.json"),
-              let data = try? Data(contentsOf: file) else { return [] }
-        return (try? JSONDecoder().decode([Favorite].self, from: data)) ?? []
-    }
+    enum Failure: Error { case unavailable, damaged }
 
-    static func save(_ favorites: [Favorite], in directory: URL? = sharedDirectory) -> Bool {
-        guard let file = directory?.appendingPathComponent("favorite.json"),
-              Set(favorites.map(\.id)).count == favorites.count else { return false }
-
+    static func load(in directory: URL? = sharedDirectory) throws -> [Favorite] {
+        guard let directory else { throw Failure.unavailable }
         do {
-            try JSONEncoder().encode(favorites).write(to: file, options: .atomic)
-            return true
-        } catch {
-            return false
+            let data = try Data(contentsOf: directory.appendingPathComponent("favorite.json"))
+            let records = try JSONDecoder().decode([Favorite.Stored].self, from: data)
+            try validate(ids: records.map(\.id), tokens: records.map(\.widgetToken))
+            return records.compactMap(\.favorite)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch is DecodingError {
+            throw Failure.damaged
         }
     }
 
-    static func visibleFavorites(in directory: URL? = sharedDirectory) -> [Favorite] {
-        load(in: directory).filter(\.isOnHome)
+    // Only the app writes favorites. Recheck after confirmation, so a good
+    // list or a temporarily inaccessible file can never be reset here.
+    static func resetDamagedList(in directory: URL? = sharedDirectory) throws {
+        do {
+            _ = try load(in: directory)
+        } catch Failure.damaged {
+            try save([], in: directory)
+        }
+    }
+
+    private static func validate(ids: [UUID], tokens: [UUID]) throws {
+        guard Set(ids).count == ids.count, Set(tokens).count == tokens.count else { throw Failure.damaged }
+    }
+
+    static func save(_ favorites: [Favorite], in directory: URL? = sharedDirectory) throws {
+        guard let directory else { throw Failure.unavailable }
+        try validate(ids: favorites.map(\.id), tokens: favorites.map(\.widgetToken))
+        let data = try JSONEncoder().encode(favorites)
+        try data.write(to: directory.appendingPathComponent("favorite.json"), options: .atomic)
     }
 }

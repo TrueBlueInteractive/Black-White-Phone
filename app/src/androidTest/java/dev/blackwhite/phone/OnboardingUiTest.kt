@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import android.provider.Settings
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.blackwhite.phone.data.SettingsStore
 import dev.blackwhite.phone.domain.BlockSchedule
+import dev.blackwhite.phone.domain.FeedReflection
 import dev.blackwhite.phone.domain.LauncherSettings
 import dev.blackwhite.phone.domain.OnboardingGoal
 import dev.blackwhite.phone.domain.SetupPermission
@@ -94,16 +96,21 @@ class OnboardingUiTest {
         val access = FocusPermissions(context)
         val nativeBefore = access.snapshot()
         val settingsRequests = CopyOnWriteArrayList<Intent>()
+        val sourceRequests = CopyOnWriteArrayList<Intent>()
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-                if (intent.action != Settings.ACTION_ACCESSIBILITY_SETTINGS) return null
-                settingsRequests += Intent(intent)
+                when (intent.action) {
+                    Settings.ACTION_ACCESSIBILITY_SETTINGS -> settingsRequests += Intent(intent)
+                    Intent.ACTION_VIEW -> sourceRequests += Intent(intent)
+                    else -> return null
+                }
                 return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
             }
         }
         instrumentation.addMonitor(monitor)
         try {
-            assertTrue(runBlocking { store.update { it.copy(blockInfiniteFeeds = false, feedBlockingConsentVersion = 0).withSetupHandled() } })
+            val ready = LauncherSettings(onboarded = true).withSetupHandled()
+            assertTrue(runBlocking { store.update { ready } })
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var originalIntent: Intent
                 scenario.onActivity {
@@ -114,26 +121,46 @@ class OnboardingUiTest {
                     ui.navigate("Settings")
                     ui.click("Block infinite feeds")
                     ui.text("Permission setup screen")
-                    val disclosure = ui.text("These identifiers are processed locally", contains = true).text.toString()
-                    assertTrue(disclosure.contains("not sent anywhere"))
+                    ui.text("Android Accessibility", contains = true)
+                    if (!nativeBefore.accessibilityEnabled) ui.text("Accessibility permission", contains = true)
+                    val privacy = ui.text("These IDs stay on your phone", contains = true).text.toString()
+                    assertTrue(privacy.contains("app, window and control IDs"))
+                    assertTrue(privacy.contains("never read or save messages, feed text or videos"))
+                    ui.control("Our app is open source")
+                    ui.text("see how we use this permission", contains = true)
+                    assertTrue(sourceRequests.isEmpty())
+                    val beforeSource = store.state.value
+                    ui.click("Our app is open source")
+                    assertEquals("https://github.com/TrueBlueInteractive/Black-White-Phone", sourceRequests.single().dataString)
+                    assertEquals("Viewing the code grants no consent", beforeSource, store.state.value)
+                    generateSequence(ui.text("Our app is open source")) { it.parent }
+                        .firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    ui.text("a blocked feed", contains = true)
+                    ui.text("type one passage", contains = true)
                     ui.click("Not now")
                     ui.awaitPage("Settings")
                     assertFalse(store.state.value.blockInfiniteFeeds)
+                    assertFalse(store.state.value.feedSupportAllowed)
                     assertEquals(0, store.state.value.feedBlockingConsentVersion)
                     assertTrue("Declining never opens Android settings", settingsRequests.isEmpty())
                     ui.click("Block infinite feeds")
                     ui.click(if (nativeBefore.serviceConnected) "I agree · Enable feed blocking" else "I agree · Open system settings")
                     ui.await("Only affirmative consent enables feed inspection") {
-                        store.state.value.blockInfiniteFeeds && store.state.value.feedBlockingConsentVersion == 2
+                        val saved = store.state.value
+                        saved.blockInfiniteFeeds && saved.feedBlockingConsentVersion == 2 && saved.feedSupportAllowed
                     }
                     if (!nativeBefore.serviceConnected) {
                         ui.await("Consent opens Android settings") { settingsRequests.size == 1 }
                         ui.click("Not now")
-                        ui.awaitPage("Settings")
-                        assertTrue("A disconnected service does not disguise the saved choice as off", ui.control("Block infinite feeds").isChecked)
-                        ui.click("Block infinite feeds")
-                        ui.await("Feed blocking can be turned off without restoring access") { !store.state.value.blockInfiniteFeeds }
-                        ui.click("Block infinite feeds")
+                    }
+                    ui.awaitPage("Settings")
+                    assertTrue("The saved choice stays on even when disconnected", ui.control("Block infinite feeds").isChecked)
+                    confirmDisablingFeeds()
+                    ui.click("Block infinite feeds")
+                    if (nativeBefore.serviceConnected) {
+                        ui.await("Existing consent allows re-enabling with access") { store.state.value.blockInfiniteFeeds }
+                        assertTrue(settingsRequests.isEmpty())
+                    } else {
                         ui.text("Permission setup screen")
                         assertEquals("Remembered consent still shows in-app recovery first", 1, settingsRequests.size)
                         ui.click("Open Accessibility settings")
@@ -148,6 +175,87 @@ class OnboardingUiTest {
             instrumentation.removeMonitor(monitor)
             assertTrue(runBlocking { store.update { before } })
         }
+    }
+
+    private fun confirmDisablingFeeds() {
+        val enabled = store.state.value
+        val field = "Type the passage"
+        val action = "Turn off blocking"
+        val passage = FeedReflection.passage
+        // Compose may expose the field label on a child of the editable node.
+        fun awaitDraft(expected: String) = ui.await("The editable passage matches the expected draft") {
+            generateSequence(ui.text(field)) { it.parent }.take(6)
+                .any { node ->
+                    val text = node.text?.toString().orEmpty()
+                    node.isEditable && (text == expected || expected.isEmpty() && text == "Type the passage here")
+                }
+        }
+        fun openPopup() {
+            ui.click("Block infinite feeds")
+            val popup = ui.text("Turn off feed blocking?")
+            if (!ui.hasText(field)) ui.control(field)
+            assertEquals("The input belongs to the popup", popup.windowId, ui.text(field).windowId)
+            awaitDraft("")
+            assertFalse(ui.control(action).isEnabled)
+            assertFalse(ui.hasText("Continue"))
+        }
+
+        openPopup()
+        ui.automation.waitForIdle(500, 5_000)
+        assertEquals(context.packageName, ui.automation.rootInActiveWindow?.packageName?.toString())
+        assertTrue(ui.automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+        ui.await("Back dismisses the popup") { !ui.hasText("Turn off feed blocking?") }
+        ui.awaitPage("Settings")
+        assertEquals("Back keeps feed blocking on", enabled, store.state.value)
+
+        openPopup()
+        val firstWord = passage.substringBefore(' ')
+        ui.setText(field, firstWord)
+        awaitDraft(firstWord)
+        ui.click("Keep blocking")
+        ui.awaitPage("Settings")
+        assertEquals("Cancelling keeps feed blocking on", enabled, store.state.value)
+
+        openPopup()
+        ui.setText(field, passage)
+        awaitDraft("")
+        assertFalse("Pasting the entire passage cannot disable blocking", ui.control(action).isEnabled)
+        val typo = firstWord.dropLast(1) + "x have"
+        ui.setText(field, typo)
+        awaitDraft(typo)
+        assertFalse("Wrong letters prevent confirmation", ui.control(action).isEnabled)
+        ui.text("Check the underlined letters.")
+        ui.click("Find")
+        ui.await("Find focuses the editor without changing the draft") {
+            generateSequence(ui.text(field)) { it.parent }.take(6).any {
+                it.isEditable && it.isFocused && it.text?.toString() == typo
+            }
+        }
+        // Check the actual replacement and the return to the end of the draft.
+        assertEquals(context.packageName, ui.automation.rootInActiveWindow?.packageName?.toString())
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_S)
+        awaitDraft("$firstWord have")
+        ui.await("Fixing the typo clears the error") { !ui.hasText("Check the underlined letters.") }
+        ui.click("Resume")
+        assertEquals(context.packageName, ui.automation.rootInActiveWindow?.packageName?.toString())
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_SPACE)
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_N)
+        awaitDraft("$firstWord have n")
+
+        val words = passage.lowercase().replace(".", "").replace(",", "").split(' ')
+        var entered = ""
+        for ((i, word) in words.withIndex()) {
+            if (i == words.lastIndex) assertFalse("The final word is required", ui.control(action).isEnabled)
+            entered = if (i == 0) word else "$entered $word"
+            ui.setText(field, entered)
+            awaitDraft(entered)
+        }
+        ui.await("One complete passage enables confirmation") { ui.control(action).isEnabled }
+        ui.text("Passage matches.")
+        assertEquals("Typing alone cannot disable blocking", enabled, store.state.value)
+        ui.click(action)
+        ui.awaitPage("Settings")
+        assertEquals("Only the block changes, preserving consent", enabled.copy(blockInfiniteFeeds = false), store.state.value)
     }
 
     @Test fun firstRunWalksThroughEveryMissingPermissionWithNotNow() = withSetup(false) { _ ->
@@ -214,7 +322,7 @@ class OnboardingUiTest {
 
     /** The feed-blocking page shows unless its consent is saved and Accessibility is connected; either way the goal is done. */
     private fun leaveFeedsGoal() {
-        val explained = "Leave distracting feeds automatically."
+        val explained = "Your privacy"
         ui.await("The feeds goal opens") { ui.hasText(explained) || ui.isPage("Settings") || ui.isPage("Detox") }
         if (ui.hasText(explained)) ui.click("Not now")
     }

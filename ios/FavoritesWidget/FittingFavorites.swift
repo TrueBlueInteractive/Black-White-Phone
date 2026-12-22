@@ -16,7 +16,7 @@ struct FittingFavorites: View {
                 ForEach((1..<(maximumCount + 1)).reversed(), id: \.self) { count in
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(favorites.prefix(count)) { favorite in
-                            Link(destination: favorite.widgetLink) {
+                            Link(destination: favorite.widgetURL) {
                                 Text(verbatim: favorite.name)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -25,7 +25,7 @@ struct FittingFavorites: View {
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text(verbatim: favorite.name))
-                            .accessibilityHint("Opens this favorite")
+                            .accessibilityHint(favorite.pauseSeconds > 0 ? "Starts an opening pause" : "Opens this favorite")
                         }
                     }
                     .frame(width: geometry.size.width, alignment: .leading)

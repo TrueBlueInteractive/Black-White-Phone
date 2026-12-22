@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.blackwhite.phone.MainActivity
 import dev.blackwhite.phone.data.SettingsStore
+import dev.blackwhite.phone.data.SupportHistory
+import dev.blackwhite.phone.data.SupportStep
 import dev.blackwhite.phone.data.UsageRepository
 import dev.blackwhite.phone.data.UsageSnapshot
 import dev.blackwhite.phone.domain.*
@@ -51,7 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
 import kotlin.math.min
 
-private enum class EditorKind { FAVORITES, SCHEDULE, HIDDEN_APPS, SWIPE_APP, FOCUS_APPS, QUIET, SWITCH_POSITION, PRIVACY, MONOCHROME, SUPPORT }
+private enum class EditorKind { FAVORITES, SCHEDULE, HIDDEN_APPS, SWIPE_APP, FOCUS_APPS, QUIET, SWITCH_POSITION, PRIVACY, MONOCHROME, SUPPORT, DISABLE_FEEDS }
 private data class EditorRoute(val kind: EditorKind, val id: String? = null)
 
 private data class PendingLaunch(val target: AppTarget, val intent: Intent? = null, val pauseCompleted: Boolean = false)
@@ -81,6 +83,8 @@ fun LauncherApp(activity: MainActivity) {
     val catalog = remember { AppCatalog(activity) }
     val access = remember { FocusPermissions(activity) }
     val support = remember { SupportActions() }
+    val supportHistory = remember { SupportHistory(activity) }
+    var remainingSupport by remember { mutableStateOf(supportHistory.remaining) }
     val volumeController = remember { VolumeSilenceController.get(activity) }
     val quietController = remember { QuietController.get(activity) }
     val grayscaleController = remember { GrayscaleController(activity) }
@@ -93,6 +97,7 @@ fun LauncherApp(activity: MainActivity) {
     val quietRequests by activity.quietRequests.collectAsState()
     val serviceConnected by FocusAccessibilityService.connected.collectAsState()
     val pendingBlock by FocusAccessibilityService.pendingBlock.collectAsState()
+    val feedSupportUntil by activity.feedSupportUntil.collectAsState()
     var permissions by remember { mutableStateOf(access.snapshot()) }
     var apps by remember { mutableStateOf(emptyList<AppTarget>()) }
     var searchApps by remember { mutableStateOf(emptyList<AppTarget>()) }
@@ -119,6 +124,8 @@ fun LauncherApp(activity: MainActivity) {
     var editingScheduleId by rememberSaveable { mutableStateOf<String?>(null) }
     var disclosure by rememberSaveable { mutableStateOf(false) }
     var feedDisclosure by rememberSaveable { mutableStateOf(false) }
+    var disablingFeeds by rememberSaveable { mutableStateOf(false) }
+    var savingFeedChange by remember { mutableStateOf(false) }
     var voiceWebSearchDisclosure by rememberSaveable { mutableStateOf(false) }
     var searchAppChoices by rememberSaveable { mutableStateOf(false) }
     var editingSwipe by rememberSaveable { mutableStateOf<SwipeDirection?>(null) }
@@ -133,10 +140,16 @@ fun LauncherApp(activity: MainActivity) {
     var focusQuickStart by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var supportSheet by rememberSaveable { mutableStateOf(false) }
+    // A completed task is a transient opportunity. Never replay it after recreation.
+    var reviewPage by remember { mutableStateOf<Destination?>(null) }
+    var followUp by rememberSaveable { mutableStateOf(false) }
+    // A successful goal qualifies once the entire setup queue is finished.
+    var configuringGoal by rememberSaveable { mutableStateOf<OnboardingGoal?>(null) }
+    var setupSupportPending by rememberSaveable { mutableStateOf(false) }
     // Null while Google Play is being asked.
-    var tips by remember { mutableStateOf<List<TipJar.Tip>?>(null) }
-    // Support asks Donate?, then Help others detox?, then Review or request a feature?, one after another.
-    var supportStep by remember { mutableIntStateOf(0) }
+    var tips by remember { mutableStateOf<List<Tip>?>(null) }
+    // Both the later invitation and manual Support continue to sharing and feedback.
+    var supportStep by rememberSaveable { mutableStateOf(SupportStep.DONATE) }
     var removeMissing by rememberSaveable { mutableStateOf(false) }
     var hiddenAppsSettings by rememberSaveable { mutableStateOf(false) }
     var quietSettings by rememberSaveable { mutableStateOf(false) }
@@ -147,11 +160,61 @@ fun LauncherApp(activity: MainActivity) {
     var quietSnapshot by remember { mutableStateOf<QuietSnapshot?>(null) }
     var quietBusy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val tipJar = remember { TipJar(activity) { message = "Thank you."; supportStep = 1 } }
+    val tipJar = remember {
+        TipJar(activity, onPaidTip = {
+            supportHistory.recordTip()
+            remainingSupport = supportHistory.remaining
+        }) { result ->
+            message = when (result) {
+                TipResult.PAID -> "Thank you."
+                TipResult.PENDING -> "Your tip is pending in Google Play."
+                TipResult.FAILED -> "Google Play could not complete the tip."
+                TipResult.UNCONFIRMED -> "Google Play received your tip. We’ll retry confirmation automatically."
+            }
+            if (result == TipResult.PAID || result == TipResult.PENDING) setupSupportPending = false
+            if (supportSheet && supportStep == SupportStep.DONATE && (result == TipResult.PAID ||
+                    followUp && result == TipResult.PENDING)) supportStep = SupportStep.SHARE
+        }
+    }
+    val selectedTip by tipJar.selection.collectAsState()
     DisposableEffect(tipJar) { onDispose { tipJar.close() } }
-    LaunchedEffect(supportSheet) {
-        // Without an answer from Google Play Support still opens, on the second question.
-        if (supportSheet) { tips = null; supportStep = 0; tips = withTimeoutOrNull(4_000) { tipJar.tips() } ?: emptyList() }
+    LaunchedEffect(resumes) {
+        if (resumes > 0) {
+            remainingSupport = supportHistory.remaining
+            tipJar.recover()
+        }
+    }
+    // Fetch prices during the last goal so setup can go straight to the available actions.
+    val skipTips = followUp && SupportStep.DONATE !in remainingSupport
+    val needTips = (supportSheet && !skipTips) || setupSupportPending ||
+        (configuringGoal != null && settings.nextGoals.isEmpty() && !settings.supportInvitationSeen)
+    LaunchedEffect(needTips) {
+        tips = if (needTips) withTimeoutOrNull(4_000) { tipJar.tips() } ?: emptyList() else null
+    }
+    fun finishGoal(goal: OnboardingGoal, success: Boolean) {
+        if (configuringGoal != goal) return
+        configuringGoal = null
+        if (success && !store.state.value.supportInvitationSeen) setupSupportPending = true
+    }
+    fun markSupportSeen() {
+        supportHistory.start()
+        if (!store.state.value.supportInvitationSeen) scope.launch {
+            store.update { it.copy(supportInvitationSeen = true) }
+        }
+    }
+    fun openSupport(later: Boolean = false) {
+        markSupportSeen()
+        setupSupportPending = false
+        followUp = later
+        remainingSupport = supportHistory.remaining
+        supportHistory.recordPrompt()
+        supportStep = SupportStep.DONATE
+        supportSheet = true
+    }
+    fun closeSupport() {
+        setupSupportPending = false
+        supportSheet = false
+        followUp = false
     }
     var status by remember { mutableStateOf<String?>(null) }
     val currentToast = remember { mutableStateOf<Toast?>(null) }
@@ -178,6 +241,7 @@ fun LauncherApp(activity: MainActivity) {
     var launchJob by remember { mutableStateOf<Job?>(null) }
 
     fun cancelLaunch() {
+        reviewPage = null
         launchSerial++
         launchJob?.cancel()
         launchJob = null
@@ -192,9 +256,11 @@ fun LauncherApp(activity: MainActivity) {
         status = null
         scheduleEditor = false; pausePicker = null; limitPicker = null; controlsPackage = null
         favoritesEditor = false; appOptionsComponent = null
-        privacy = false; supportSheet = false; removeMissing = false; monochromeSettings = false; editingSwipe = null
+        // The app menu can narrow Detox to a single app without leaving the limits goal.
+        if (target != Destination.FOCUS || configuringGoal != OnboardingGoal.LIMITS) configuringGoal = null
+        privacy = false; supportSheet = false; followUp = false; removeMissing = false; monochromeSettings = false; editingSwipe = null
         pickingSwipeApp = null
-        feedDisclosure = false; lockWallpaperConfirm = false; uninstallChoice = false
+        feedDisclosure = false; disablingFeeds = false; lockWallpaperConfirm = false; uninstallChoice = false
         voiceWebSearchDisclosure = false
         searchAppChoices = false
         hiddenAppsSettings = false
@@ -392,8 +458,13 @@ fun LauncherApp(activity: MainActivity) {
             try {
                 val error = focusSwitch.setEnabled(enabled)
                 quietSnapshot = quietController.refresh()
-                if (error == null) showNotice(activity.getString(if (enabled) dev.blackwhite.phone.R.string.focus_switch_on else dev.blackwhite.phone.R.string.focus_switch_off))
-                else { quietSettings = true; message = error }
+                if (error == null) {
+                    if (enabled && store.state.value.focusSwitchBlockedPackages.isNotEmpty())
+                        finishGoal(OnboardingGoal.BLOCK_APPS, true)
+                    if (!enabled && current.focusSwitchEnabled && !quietSettings && configuringGoal == null)
+                        reviewPage = Destination.HOME
+                    showNotice(activity.getString(if (enabled) dev.blackwhite.phone.R.string.focus_switch_on else dev.blackwhite.phone.R.string.focus_switch_off))
+                } else { quietSettings = true; message = error }
             } finally { quietBusy = false }
         }
     }
@@ -485,6 +556,11 @@ fun LauncherApp(activity: MainActivity) {
             finally { setupBusy = false }
         }
     }
+    fun scheduleSaved(id: String) {
+        val current = store.state.value
+        if (current.focusConsent && access.snapshot().serviceConnected && current.schedules.any { it.id == id && it.enabled })
+            finishGoal(OnboardingGoal.LIMITS, true)
+    }
     fun openDailyLimit(target: AppTarget) {
         val snapshot = access.snapshot()
         when {
@@ -493,28 +569,54 @@ fun LauncherApp(activity: MainActivity) {
             else -> limitPicker = target.componentString
         }
     }
+    fun openSourceCode() {
+        if (!support.sourceCode(activity)) message = "The source code page could not be opened."
+    }
     fun changeFeedBlocking(enabled: Boolean) {
         cancelLaunch()
-        if (!enabled) save({ it.copy(blockInfiniteFeeds = false) })
+        if (!enabled) disablingFeeds = true
         else if (store.state.value.feedBlockingConsentVersion != InfiniteFeedPages.CONSENT_VERSION || !access.snapshot().serviceConnected)
             feedDisclosure = true
-        else save({ it.copy(blockInfiniteFeeds = true) })
+        else scope.launch {
+            val saved = store.update { it.copy(blockInfiniteFeeds = true) }
+            finishGoal(OnboardingGoal.FEEDS, saved && access.snapshot().serviceConnected)
+        }
     }
-    fun allowFeedBlocking() {
+    fun confirmDisableFeeds() {
+        if (savingFeedChange || !disablingFeeds) return
+        savingFeedChange = true
+        scope.launch {
+            try {
+                if (store.update { it.copy(blockInfiniteFeeds = false) }) disablingFeeds = false
+            } finally { savingFeedChange = false }
+        }
+    }
+    fun skipFeedBlocking() {
+        if (setupBusy) return
+        feedDisclosure = false
+        finishGoal(OnboardingGoal.FEEDS, false)
+    }
+    fun allowFeedBlocking(acceptsSupportRoute: Boolean) {
         if (setupBusy) return
         setupBusy = true
         scope.launch {
             try {
-                if (!store.update { it.copy(blockInfiniteFeeds = true, feedBlockingConsentVersion = InfiniteFeedPages.CONSENT_VERSION) }) return@launch
-                if (access.snapshot().serviceConnected) feedDisclosure = false
-                else if (!access.openAccessibilitySettings(activity)) message = "Android accessibility settings could not be opened."
+                if (!store.update { it.copy(blockInfiniteFeeds = true,
+                        feedSupportAllowed = it.feedSupportAllowed || acceptsSupportRoute,
+                        feedBlockingConsentVersion = InfiniteFeedPages.CONSENT_VERSION) }) return@launch
+                if (!access.snapshot().serviceConnected && !access.openAccessibilitySettings(activity))
+                    message = "Android accessibility settings could not be opened."
             } finally { setupBusy = false }
         }
     }
     // First run ends inside the feature the person asked for.
     fun startGoal(goal: OnboardingGoal) {
         when (goal) {
-            OnboardingGoal.FEEDS -> { navigate(Destination.SETTINGS); changeFeedBlocking(true) }
+            OnboardingGoal.FEEDS -> {
+                navigate(Destination.SETTINGS)
+                // Existing protection stays active while a returning user reviews the new destination.
+                if (!store.state.value.feedSupportAllowed) feedDisclosure = true else changeFeedBlocking(true)
+            }
             OnboardingGoal.BLOCK_APPS -> {
                 navigate(Destination.HOME_SETTINGS)
                 // Do Not Disturb needs its own access, so it stays on only where that is already granted.
@@ -528,6 +630,7 @@ fun LauncherApp(activity: MainActivity) {
             OnboardingGoal.LIMITS -> navigate(Destination.FOCUS)
             OnboardingGoal.HOME -> openFavorites()
         }
+        configuringGoal = goal
     }
     // A goal with its access in place starts at once, so no other screen shows in between. Any other waits for its setup screens.
     fun startOrQueue(goal: OnboardingGoal, ready: Boolean) { if (ready) startGoal(goal) else goalStart = goal }
@@ -612,8 +715,13 @@ fun LauncherApp(activity: MainActivity) {
         catch (_: Exception) { }
         dailyRead = true
     }
-    LaunchedEffect(feedDisclosure, permissions.serviceConnected, settings.blockInfiniteFeeds, settings.feedBlockingConsentVersion) {
-        if (permissions.serviceConnected && InfiniteFeedPages.enabled(settings.blockInfiniteFeeds, settings.feedBlockingConsentVersion)) feedDisclosure = false
+    val feedConsentCurrent = settings.feedBlockingConsentVersion == InfiniteFeedPages.CONSENT_VERSION &&
+        (configuringGoal != OnboardingGoal.FEEDS || settings.feedSupportAllowed)
+    LaunchedEffect(feedDisclosure, permissions.serviceConnected, settings.blockInfiniteFeeds, feedConsentCurrent) {
+        if (feedDisclosure && permissions.serviceConnected && settings.blockInfiniteFeeds && feedConsentCurrent) {
+            feedDisclosure = false
+            finishGoal(OnboardingGoal.FEEDS, true)
+        }
     }
     LaunchedEffect(setupGrants, settings.setupSeen, settings.setupGranted, requestedSetup) {
         val granted = setupGrants ?: return@LaunchedEffect
@@ -643,6 +751,7 @@ fun LauncherApp(activity: MainActivity) {
         else if (current.focusConsent && permissions.serviceConnected) {
             focusQuickStart = false
             if (!current.focusSwitchEnabled) setFocusSwitch(true)
+            else if (current.focusSwitchBlockedPackages.isNotEmpty()) finishGoal(OnboardingGoal.BLOCK_APPS, true)
         }
     }
     LaunchedEffect(resumes, serviceConnected) {
@@ -669,7 +778,7 @@ fun LauncherApp(activity: MainActivity) {
         }
     }
     LaunchedEffect(quietRequests) {
-        if (quietRequests > 0) { navigate(Destination.SETTINGS); openQuietSettings() }
+        if (quietRequests > 0) { closeSupport(); navigate(Destination.SETTINGS); openQuietSettings() }
     }
     LaunchedEffect(Unit) {
         catalog.changes.collect { loadApps() }
@@ -679,8 +788,7 @@ fun LauncherApp(activity: MainActivity) {
         if (foreground && destination == Destination.FOCUS) refreshUsage()
         if (foreground && destination == Destination.APPS && !catalogReady && !loadingApps) loadApps()
     }
-    LaunchedEffect(homeRequests) { if (homeRequests > 0) navigate(Destination.HOME) }
-    LaunchedEffect(pendingBlock) { pendingBlock?.let { navigate(Destination.HOME); blocked = it } }
+    LaunchedEffect(pendingBlock) { pendingBlock?.let { closeSupport(); navigate(Destination.HOME); blocked = it } }
     LaunchedEffect(apps) {
         val pending = pauseRequest
         if (catalogReady && pending != null && pending.intent == null && apps.none { it.componentString == pending.target.componentString }) cancelLaunch()
@@ -702,6 +810,9 @@ fun LauncherApp(activity: MainActivity) {
     }
     // White on black throughout; the window theme already paints the system bars black.
     val palette = Palette(Color.Black, Color.White)
+    val betweenGoals = settings.onboarded && configuringGoal == null && goalStart == null && setupStep == null &&
+        !feedDisclosure && !setupBusy && blocked == null && pauseRequest == null && unavailableTarget == null
+    val setupSupport = setupSupportPending && betweenGoals && settings.nextGoals.isEmpty()
     val editorRoute = when {
         favoritesEditor -> EditorRoute(EditorKind.FAVORITES)
         scheduleEditor -> EditorRoute(EditorKind.SCHEDULE, editingScheduleId)
@@ -709,24 +820,51 @@ fun LauncherApp(activity: MainActivity) {
         pickingSwipeApp != null -> EditorRoute(EditorKind.SWIPE_APP, pickingSwipeApp?.name)
         focusAppsEditor -> EditorRoute(EditorKind.FOCUS_APPS)
         switchPositionEditor -> EditorRoute(EditorKind.SWITCH_POSITION)
+        disablingFeeds -> EditorRoute(EditorKind.DISABLE_FEEDS)
+        setupSupport || (supportSheet && (followUp || tips != null)) -> EditorRoute(EditorKind.SUPPORT)
         quietSettings -> EditorRoute(EditorKind.QUIET)
         privacy -> EditorRoute(EditorKind.PRIVACY)
         monochromeSettings -> EditorRoute(EditorKind.MONOCHROME)
-        // Support opens once Google Play has answered about tips.
-        supportSheet && tips != null -> EditorRoute(EditorKind.SUPPORT)
         else -> null
     }
     val onHome = settings.onboarded && goalStart == null && setupStep == null && !feedDisclosure && destination == Destination.HOME &&
         editorRoute == null && blocked == null && pauseRequest == null && unavailableTarget == null
     // The goals ticked at first run follow one another: the next starts once nothing from the one before is open.
-    val queuedGoal = settings.nextGoals.firstOrNull()?.takeIf { settings.onboarded && goalStart == null && setupStep == null && !feedDisclosure &&
-        editorRoute == null && blocked == null && pauseRequest == null && unavailableTarget == null && !setupBusy }
+    val queuedGoal = settings.nextGoals.firstOrNull()?.takeIf { betweenGoals && editorRoute == null }
     LaunchedEffect(queuedGoal) { queuedGoal?.let(::takeQueuedGoal) }
     // The Home screen is for people who picked it or made this Android's Home app. Anyone else opens the app on the goals.
     val goalPicker = onHome && settings.nextGoals.isEmpty() && !permissions.isDefaultHome && settings.onboardingGoal != OnboardingGoal.HOME
     val setupVisible = setupGrants == null || introVisible || setupStep != null || feedDisclosure || goalPicker || goalStart != null || queuedGoal != null
     val showHomeGestures = destination == Destination.HOME && !setupVisible && editorRoute == null &&
         !settings.homeGesturesExplained && blocked == null && pauseRequest == null && unavailableTarget == null
+    val reviewReady = reviewPage == destination && foreground && betweenGoals && !setupVisible && !showHomeGestures &&
+        editorRoute == null && !supportSheet && !setupSupportPending && selectedTip == null && feedSupportUntil == 0L &&
+        pendingBlock == null && !launching && searchDrag == 0f && appOptionsComponent == null &&
+        pausePicker == null && limitPicker == null && !disclosure
+    LaunchedEffect(reviewPage, reviewReady) {
+        if (reviewPage == null) return@LaunchedEffect
+        if (reviewReady) {
+            // Let the editor close and any Focus status toast clear. Moving on cancels this opportunity.
+            delay(2_500)
+            offerPlayReview(activity, supportHistory, store.state.value)
+            remainingSupport = supportHistory.remaining
+        }
+        reviewPage = null
+    }
+    LaunchedEffect(homeRequests) {
+        if (homeRequests > 0) {
+            closeSupport()
+            navigate(Destination.HOME)
+        }
+    }
+    LaunchedEffect(feedSupportUntil, foreground, setupGrants != null) {
+        if (feedSupportUntil == 0L || !foreground || setupGrants == null) return@LaunchedEffect
+        if (activity.takeFeedSupport(feedSupportUntil) && pendingBlock == null &&
+            betweenGoals && editorRoute == null && selectedTip == null && supportHistory.feedReady(store.state.value)) {
+            navigate(Destination.HOME)
+            openSupport(later = true)
+        }
+    }
     val drawerPreview = if (destination == Destination.HOME) (searchDrag / viewportHeight).coerceIn(0f, 1f) else 0f
     val drawerOpening = animateFloatAsState(if (destination == Destination.APPS) 1f else drawerPreview,
         if (destination == Destination.APPS && initiallySearchingApps) tween(220, easing = LinearOutSlowInEasing) else snap(),
@@ -740,10 +878,10 @@ fun LauncherApp(activity: MainActivity) {
     CompositionLocalProvider(LocalPalette provides palette) {
         Box(Modifier.fillMaxSize().background(palette.paper).systemBarsPadding()
             .onSizeChanged { viewportHeight = it.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(destination, editorRoute, foreground, setupStep) {
+            .pointerInput(destination, editorRoute, foreground, setupStep, feedDisclosure) {
                 if (!foreground) return@pointerInput
                 if (setupStep != null) detectBackSwipe { skipSetup(setupStep) }
-                else if (feedDisclosure) detectBackSwipe { if (!setupBusy) feedDisclosure = false }
+                else if (feedDisclosure) detectBackSwipe { skipFeedBlocking() }
                 else if (destination != Destination.HOME || editorRoute != null) detectBackSwipe { backAction.value() }
             }, contentAlignment = Alignment.TopCenter) {
             val page = if (destination == Destination.APPS) Destination.HOME else destination
@@ -777,11 +915,13 @@ fun LauncherApp(activity: MainActivity) {
                                         onPause = { pausePicker = it.componentString }, onLimit = ::openDailyLimit, isEssential = catalog::isEssential,
                                         onAppOptions = ::openAppOptions,
                                         onSchedule = { rule -> editingScheduleId = rule?.id; scheduleEditor = true },
-                                        onToggleSchedule = { schedule -> save({ current -> current.copy(schedules = current.schedules.map { if (it.id == schedule.id) it.copy(enabled = !it.enabled) else it }) }) },
+                                        onToggleSchedule = { schedule -> save({ current -> current.copy(schedules = current.schedules.map {
+                                            if (it.id == schedule.id) it.copy(enabled = !it.enabled) else it
+                                        }) }) { scheduleSaved(schedule.id) } },
                                         active = foreground && editorRoute == null,
                                         initialPackage = controlsPackage)
                                     Destination.SETTINGS -> Page { SettingsScreen(settings, apps, permissions, catalogReady && !loadingApps,
-                                        onPrivacy = { privacy = true }, onSupport = { supportSheet = true },
+                                        onPrivacy = { privacy = true }, onSupport = { openSupport() },
                                         onPermissions = { navigate(Destination.PERMISSIONS) },
                                         onRemoveMissing = { removeMissing = true }, onHomeSettings = { navigate(Destination.HOME_SETTINGS) },
                                         onFocus = { navigate(Destination.FOCUS) },
@@ -859,11 +999,17 @@ fun LauncherApp(activity: MainActivity) {
                 val panel = editorRoute
                 key(panel) {
                 when (panel?.kind) {
+                    EditorKind.DISABLE_FEEDS -> DisableFeedsDialog(savingFeedChange,
+                        onCancel = { disablingFeeds = false }, onConfirm = ::confirmDisableFeeds)
                     EditorKind.FAVORITES -> FavoriteEditor(apps, settings, { favorites ->
+                        val changed = favorites.isNotEmpty() && favorites.toList() != settings.favoriteComponents
                         save({ it.copy(favorites = favorites, favoriteOrder = favorites.toList()) }) {
+                            val regularEdit = configuringGoal == null
+                            finishGoal(OnboardingGoal.HOME, favorites.isNotEmpty())
                             navigate(Destination.HOME)
+                            if (regularEdit && changed) reviewPage = Destination.HOME
                         }
-                    }, { favoritesEditor = false })
+                    }, { favoritesEditor = false; finishGoal(OnboardingGoal.HOME, false) })
                     EditorKind.HIDDEN_APPS -> HiddenAppsSheet(apps, settings, { hiddenAppsSettings = false }) { target ->
                         save({ it.copy(hiddenApps = it.hiddenApps - target.componentString) }) {
                             status = "${target.label} is back in your apps."
@@ -877,7 +1023,12 @@ fun LauncherApp(activity: MainActivity) {
                     EditorKind.SCHEDULE -> {
                         val existing = settings.schedules.firstOrNull { it.id == panel.id }
                         ScheduleEditor(existing, apps, catalog::isEssential,
-                            { schedule -> save({ current -> current.copy(schedules = current.schedules.filterNot { it.id == schedule.id } + schedule) }) { scheduleEditor = false } },
+                            { schedule -> save({ current -> current.copy(schedules = current.schedules.filterNot { it.id == schedule.id } + schedule) }) {
+                                scheduleEditor = false
+                                if (configuringGoal == null && schedule.enabled && schedule != existing)
+                                    reviewPage = Destination.FOCUS
+                                scheduleSaved(schedule.id)
+                            } },
                             if (existing != null) ({ save({ current -> current.copy(schedules = current.schedules.filterNot { it.id == existing.id }) }) { scheduleEditor = false } }) else null,
                             { scheduleEditor = false })
                     }
@@ -890,7 +1041,7 @@ fun LauncherApp(activity: MainActivity) {
                             if (packages.isNotEmpty() && (!store.state.value.focusConsent || !access.snapshot().serviceConnected))
                                 openProtectionSettings()
                         } },
-                        { focusAppsEditor = false })
+                        { focusAppsEditor = false; focusQuickStart = false })
                     EditorKind.QUIET -> FocusSwitchSettings(settings, quietSnapshot, permissions, quietBusy, volumeSnapshot?.hasSavedVolumes == true,
                         onChange = ::setFocusSwitch, onSave = { transform ->
                             if (!quietBusy) {
@@ -904,39 +1055,54 @@ fun LauncherApp(activity: MainActivity) {
                         onPosition = { switchPositionEditor = true }, onApps = { focusAppsEditor = true },
                         onAccess = ::openQuietAccessSettings, onProtection = ::openProtectionSettings,
                         onExceptions = ::openAllowedInterruptions, onRestore = ::restorePreviousVolumes,
-                        onForget = { forgetVolumeLevels = true }, onDismiss = { quietSettings = false })
-                    // Support is a tip, when Google Play offers any, then a post so others find the app, then a review or an email.
-                    EditorKind.SUPPORT -> tips?.let { offered ->
-                        val first = if (offered.isEmpty()) 1 else 0
-                        val step = maxOf(supportStep, first)
-                        QuestionScreen(listOf("Donate?", "Help others detox?", "Review or request a feature?")[step],
-                            onBack = { if (step > first) supportStep = step - 1 else supportSheet = false },
-                            action = {
-                                Action(if (step == 0) "Maybe next time" else "Not now", Modifier.fillMaxWidth()) {
-                                    if (step < 2) supportStep = step + 1 else supportSheet = false
-                                }
-                            }) {
-                            when (step) {
-                                0 -> offered.forEach { tip ->
-                                    TextRow(tip.name, tip.price) {
-                                        if (!tipJar.give(activity, tip)) message = "Google Play could not be opened."
-                                    }
-                                }
-                                1 -> TextRow("Share on social media") {
-                                    cancelLaunch()
-                                    if (!support.recommend(activity)) message = "The share sheet could not be opened."
-                                    supportStep = 2
-                                }
-                                else -> {
-                                    TextRow("Leave a review") {
-                                        supportSheet = false
+                        onForget = { forgetVolumeLevels = true }, onDismiss = {
+                            quietSettings = false
+                            focusQuickStart = false
+                            finishGoal(OnboardingGoal.BLOCK_APPS, false)
+                        })
+                    EditorKind.SUPPORT -> {
+                        LaunchedEffect(foreground) { if (foreground) markSupportSeen() }
+                        val steps = if (followUp) remainingSupport else SupportStep.entries
+                        val available = steps.filterNot { it == SupportStep.DONATE && tips?.isEmpty() == true }
+                        val step = if (setupSupport) available.firstOrNull() else available.firstOrNull { it >= supportStep }
+                        fun advance() {
+                            val next = available.firstOrNull { step != null && it > step }
+                            if (setupSupport || next == null) closeSupport() else supportStep = next
+                        }
+                        when (step) {
+                            null -> LaunchedEffect(Unit) { closeSupport() }
+                            SupportStep.DONATE -> DonationScreen(tips, busy = selectedTip != null,
+                                onGive = { tipJar.give(activity, it) }, onSkip = ::advance,
+                                onBack = ::closeSupport, fromSetup = setupSupport)
+                            SupportStep.SHARE, SupportStep.REVIEW -> QuestionScreen(
+                                if (step == SupportStep.SHARE) "Help others detox?" else "Feedback",
+                                onBack = {
+                                    val previous = available.lastOrNull { it < step }
+                                    if (previous == null || followUp) closeSupport() else supportStep = previous
+                                },
+                                action = { Action("Not now", Modifier.fillMaxWidth(), onClick = ::advance) }
+                            ) {
+                                if (setupSupport) Copy(PROJECT_PURPOSE, Modifier.padding(8.dp))
+                                if (step == SupportStep.SHARE) {
+                                    TextRow("Share on social media") {
                                         cancelLaunch()
-                                        if (!support.leaveReview(activity)) message = "The Google Play listing could not be opened."
+                                        if (support.recommend(activity)) advance()
+                                        else message = "The share sheet could not be opened."
+                                    }
+                                } else {
+                                    TextRow("Review on Google Play") {
+                                        cancelLaunch()
+                                        if (support.leaveReview(activity)) {
+                                            supportHistory.recordFeedback()
+                                            closeSupport()
+                                        } else message = "The Google Play listing could not be opened."
                                     }
                                     TextRow("Request a feature / report a bug") {
-                                        supportSheet = false
                                         cancelLaunch()
-                                        if (!support.contact(activity)) message = "No email app could be opened. Email contact@trueblueinteractive.com."
+                                        if (support.contact(activity)) {
+                                            supportHistory.recordFeedback()
+                                            closeSupport()
+                                        } else message = "No email app could be opened. Email contact@trueblueinteractive.com."
                                     }
                                 }
                             }
@@ -946,9 +1112,7 @@ fun LauncherApp(activity: MainActivity) {
                         TextRow("Privacy policy") {
                             if (!support.privacyPolicy(activity)) message = "The privacy policy could not be opened."
                         }
-                        TextRow("Source code") {
-                            if (!support.sourceCode(activity)) message = "The source code page could not be opened."
-                        }
+                        TextRow("Source code", onClick = ::openSourceCode)
                         // As the launcher, offer switching away first: the blocking keeps working without it.
                         TextRow("Uninstall") { if (permissions.isDefaultHome) uninstallChoice = true else uninstallApp() }
                         Copy("Favorites, settings, rules and schedules stay on this device. There is no account, ads or remote analytics. Android backup is disabled. The app is open source.", Modifier.padding(8.dp))
@@ -956,7 +1120,7 @@ fun LauncherApp(activity: MainActivity) {
                         Copy("Speech opens a single exact app-name match. Unmatched speech stays in the field unless you submit it or separately enable Automatic voice web search in Home screen settings. That option is off by default. Cancel stops further search actions and keeps the draft editable.", Modifier.padding(8.dp))
                         Copy("Usage access reads Android's existing app-usage records for the first-launch total, daily limits and the Detox graph. This app does not collect or store its own usage history. Android's native totals can overlap when multiple apps are foreground at once.", Modifier.padding(8.dp))
                         Copy("Daily limits require Usage access and connected Accessibility enforcement. Schedules require connected enforcement. Opening pauses work through this launcher independently. Infinite-feed blocking has separate consent before inspecting control identifiers; it does not store screen content, messages or videos.", Modifier.padding(8.dp))
-                        Copy("In Support this project, Request a feature / report a bug opens an email draft in another app. Share on social media opens Android's share sheet with the app name and Google Play link. You choose what to send. Leave a review opens the Google Play listing. No search queries, usage records or app list are attached. A tip is paid through Google Play, and this app receives no payment details.", Modifier.padding(8.dp))
+                        Copy("Support this project can open an email draft, Android's share sheet or the Google Play listing. After you’ve used the app, Google Play may also offer a review card once. You choose what to send. The app cannot see whether you submitted a review. No search queries, usage records or app list are attached. Google Play handles tips without sharing payment details with this app.", Modifier.padding(8.dp))
                         Copy("Before first use, voice search explains that your phone's speech service may process audio online. Continue saves your agreement before Android microphone access is requested. Not now keeps typing available. This also applies to voice search on swipe up. The service handles speech under its own privacy policy; this app receives recognized text and does not save audio.", Modifier.padding(8.dp))
                         Copy("The Focus switch runs your selected controls. Do Not Disturb uses Android's allowed exceptions and leaves volume sliders unchanged. Notification-policy access does not read notifications or contacts.", Modifier.padding(8.dp))
                         Copy("Black & white everything opens Android's color correction. Applying a black lock screen replaces its wallpaper; the previous image is not read or saved.", Modifier.padding(8.dp))
@@ -976,7 +1140,10 @@ fun LauncherApp(activity: MainActivity) {
             pausePicker?.let { component -> apps.firstOrNull { it.componentString == component }?.let { target ->
                 OpeningPausePicker(target, settings.rules[target.packageName], { seconds ->
                     save({ current -> current.withAppControls(target.packageName,
-                        AppRule(current.rules[target.packageName]?.dailyLimitMinutes ?: 0, seconds)) }) { pausePicker = null }
+                        AppRule(current.rules[target.packageName]?.dailyLimitMinutes ?: 0, seconds)) }) {
+                        pausePicker = null
+                        if (seconds > 0) finishGoal(OnboardingGoal.LIMITS, true)
+                    }
                 }, { pausePicker = null })
             } }
             limitPicker?.let { component -> apps.firstOrNull { it.componentString == component }?.let { target ->
@@ -985,7 +1152,10 @@ fun LauncherApp(activity: MainActivity) {
                         limitPicker = null
                         openDailyLimit(target)
                     } else save({ current -> current.withAppControls(target.packageName,
-                        AppRule(minutes, current.rules[target.packageName]?.pauseSeconds ?: 0)) }) { limitPicker = null }
+                        AppRule(minutes, current.rules[target.packageName]?.pauseSeconds ?: 0)) }) {
+                        limitPicker = null
+                        if (minutes > 0) finishGoal(OnboardingGoal.LIMITS, true)
+                    }
                 }, { limitPicker = null })
             } }
             if (searchAppChoices) ContextSheet("Search app", { searchAppChoices = false }) {
@@ -1081,6 +1251,7 @@ fun LauncherApp(activity: MainActivity) {
             }
             if (disclosure) ContextSheet("Notifications", { disclosure = false }) {
                 Copy("Android Accessibility access lets your Home swipe open the notification panel. It does not read notification contents.")
+                if (!permissions.serviceConnected) AccessibilityTutorial()
                 Action("I agree · Open system settings", Modifier.fillMaxWidth(), selected = true) {
                     disclosure = false
                     if (!access.openAccessibilitySettings(activity)) message = "Android accessibility settings could not be opened."
@@ -1150,15 +1321,10 @@ fun LauncherApp(activity: MainActivity) {
                     onAllow = { allowSetup(step) }, onSkip = { skipSetup(step) },
                     focusConsent = settings.focusConsent, permissions = permissions)
             } else if (feedDisclosure) {
-                val consented = settings.feedBlockingConsentVersion == InfiniteFeedPages.CONSENT_VERSION
-                PermissionSetupScreen("Block infinite feeds", "Leave distracting feeds automatically.",
-                    "Use Android Accessibility to inspect app, window and control identifiers for YouTube Shorts, Instagram Reels, Snapchat Spotlight and supported TikTok video feeds. Recognised pages are left with Back or Home.\n\n" +
-                        "These identifiers are processed locally on this phone and are not sent anywhere. Messages, feed text and videos are not read or stored. App updates can change detection. You can turn this off at any time." +
-                        if (permissions.accessibilityEnabled && !permissions.serviceConnected) "\n\nAccessibility access is allowed, but Android has not connected the service. Check its settings." else "",
-                    action = if (permissions.serviceConnected) { if (consented) "Enable feed blocking" else "I agree · Enable feed blocking" }
-                        else if (consented) "Open Accessibility settings" else "I agree · Open system settings",
-                    illustration = dev.blackwhite.phone.R.drawable.onboarding_limits, restoring = false, busy = setupBusy,
-                    onAllow = ::allowFeedBlocking, onSkip = { if (!setupBusy) feedDisclosure = false })
+                FeedPermissionScreen(permissions, consented = feedConsentCurrent,
+                    showSupport = !feedConsentCurrent || settings.feedSupportAllowed, busy = setupBusy,
+                    onAllow = { allowFeedBlocking(acceptsSupportRoute = !feedConsentCurrent) },
+                    onSkip = ::skipFeedBlocking, onSourceCode = ::openSourceCode)
             } else if (goalPicker) {
                 GoalListScreen("What do you want?", OnboardingGoal.entries, setupBusy, onStart = { takeNextGoal(it) },
                     action = "Settings", onAction = { navigate(Destination.SETTINGS) }, onBack = { activity.moveTaskToBack(true) })

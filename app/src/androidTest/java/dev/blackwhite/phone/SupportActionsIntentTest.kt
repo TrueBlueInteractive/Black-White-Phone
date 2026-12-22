@@ -122,20 +122,21 @@ class SupportActionsIntentTest {
                     ui.navigate("Settings")
                     assertFalse(ui.hasText("Donate to digital wellbeing"))
                     assertTrue("Opening Settings starts no external action", observed.isEmpty())
-                    listOf("Leave a review", "Recommend to a friend", "Request a feature / report a bug").forEach {
+                    listOf("Review on Google Play", "Recommend to a friend", "Request a feature / report a bug").forEach {
                         assertFalse("$it lives in Support this project", ui.hasText(it))
                     }
                     // Support asks about a tip only where Google Play offers one, then about posting, then about a review or an email.
                     fun helpOthers() {
                         ui.click("Support this project")
-                        ui.await("Support asks a question") { ui.hasText("Donate?") || ui.hasText("Help others detox?") }
+                        ui.await("Support opens on tipping or sharing") { ui.hasText("Donate?") || ui.hasText("Help others detox?") }
                         if (ui.hasText("Donate?")) ui.click("Maybe next time")
                         ui.text("Help others detox?")
-                        listOf("Leave a review", "Request a feature / report a bug").forEach {
+                        ui.await("Opening Support prevents a later setup invitation") { store.state.value.supportInvitationSeen }
+                        listOf("Review on Google Play", "Request a feature / report a bug").forEach {
                             assertFalse("$it waits for the next question", ui.hasText(it))
                         }
                     }
-                    val lastQuestion = "Review or request a feature?"
+                    val lastQuestion = "Feedback"
 
                     helpOthers()
                     ui.click("Share on social media")
@@ -145,11 +146,12 @@ class SupportActionsIntentTest {
                     assertEquals("I recommend Black&White Phone™. It blocks Reels and Shorts, and it is free and open source.\nhttps://play.google.com/store/apps/details?id=dev.blackwhite.phone",
                         share.getStringExtra(Intent.EXTRA_TEXT))
                     ui.text(lastQuestion)
-                    ui.click("Leave a review")
+                    ui.click("Review on Google Play")
                     ui.await("Review opens the listing once") { observed.size == 2 }
                     assertEquals(Intent.ACTION_VIEW, observed.last().action)
                     assertEquals("com.android.vending", observed.last().`package`)
                     assertEquals("https://play.google.com/store/apps/details?id=dev.blackwhite.phone", observed.last().dataString)
+                    ui.awaitPage("Settings")
                     assertFalse("The question closes once it is answered", ui.hasText(lastQuestion))
 
                     helpOthers()
@@ -160,6 +162,7 @@ class SupportActionsIntentTest {
                     ui.await("Feedback opens an email draft once") { observed.size == 3 }
                     assertEquals(Intent.ACTION_SENDTO, observed.last().action)
                     assertEquals("mailto:contact@trueblueinteractive.com", observed.last().dataString)
+                    ui.awaitPage("Settings")
                     assertFalse("The question closes once it is answered", ui.hasText(lastQuestion))
                 } finally { ui.restoreScenarioForClose(scenario, original) }
             }

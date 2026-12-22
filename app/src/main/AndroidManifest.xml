@@ -85,6 +85,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".platform.ShareSelectionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".platform.FocusAccessibilityService"
             android:exported="true"

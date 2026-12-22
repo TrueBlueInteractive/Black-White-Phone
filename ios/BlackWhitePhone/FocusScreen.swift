@@ -3,438 +3,470 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import FamilyControls
-import ManagedSettings
 import SwiftUI
 import UIKit
-import WidgetKit
 
 struct FocusScreen: View {
-    private enum Editor {
-        case rule(FocusRule)
-        case pause(Favorite)
-    }
-
-    let onFavoritesChange: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var scheme
     @ObservedObject private var authorization = AuthorizationCenter.shared
     @State private var rules: [FocusRule] = []
-    @State private var favorites = FavoriteStore.load()
-    @State private var query = ""
-    @State private var message: String?
-    @State private var isRequesting = false
-    @State private var editor: Editor?
-    @State private var showSchedules = false
-    @ScaledMetric(relativeTo: .body) private var appSize = 18.0
-    @ScaledMetric(relativeTo: .footnote) private var columnSize = 13.0
-
-    init(onFavoritesChange: @escaping () -> Void) {
-        self.onFavoritesChange = onFavoritesChange
-    }
-
-    private var canUseScreenTime: Bool {
-        #if targetEnvironment(simulator)
-        false
-        #else
-        authorization.authorizationStatus == .approved
-        #endif
-    }
-
-    var body: some View {
-        BWPage {
-            if canUseScreenTime {
-                UsageReports()
-            } else {
-                accessControls
-            }
-            if let message { BWCopy(message, size: 13) }
-
-            BWRow("Schedules") { showSchedules.toggle() }
-                .accessibilityValue(showSchedules ? "Expanded" : "Collapsed")
-            if showSchedules { ScheduleSettingsRows() }
-
-            BWField("Search apps or rules", text: $query, hint: "Search", showLabel: false, inset: 0)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Text("Opening pause").frame(width: 80, alignment: .leading)
-                Text("Daily limit").frame(width: 80, alignment: .leading)
-            }
-            .font(.system(size: columnSize))
-            .foregroundStyle(BWPalette(scheme: scheme).muted)
-            .padding(8)
-            .accessibilityHidden(true)
-
-            ForEach(favorites.filter { matches($0.name) || dailyRule(for: $0).map { matches($0.name) } == true }) { favorite in
-                appRow(favorite)
-            }
-
-            ForEach(visibleRules) { rule in
-                BWRow(rule.name, detail: status(for: rule)) { editor = .rule(rule) }
-            }
-
-            if canUseScreenTime {
-                BWRow("Add daily limit") { editor = .rule(FocusRule(kind: .dailyLimit)) }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Detox")
-        .navigationDestination(isPresented: Binding(
-            get: { editor != nil },
-            set: { if !$0 { editor = nil } }
-        )) {
-            if let editor {
-                switch editor {
-                case .rule(let rule):
-                    FocusRuleEditor(rule: rule, existing: rules.contains { $0.id == rule.id }, onChange: refresh)
-                case .pause(let favorite):
-                    FavoritePauseEditor(favorite: favorite) { seconds in savePause(favorite, seconds: seconds) }
-                }
-            }
-        }
-        .onChange(of: authorization.authorizationStatus, initial: true) { old, new in
-            if old == .approved && new == .notDetermined {
-                refresh(access: .denied)
-            } else {
-                refresh()
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refresh() }
-        }
-        .onAppear { refresh() }
-    }
-
-    // Schedules live under More. A limit for a favorite shows in its row above.
-    private var visibleRules: [FocusRule] {
-        rules.filter { rule in
-            rule.kind == .dailyLimit && matches(rule.name) && !favorites.contains { $0.id == rule.favoriteID }
-        }
-    }
-
-    private func matches(_ name: String) -> Bool {
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return search.isEmpty || name.localizedStandardContains(search)
-    }
-
-    private func dailyRule(for favorite: Favorite) -> FocusRule? {
-        rules.first { $0.kind == .dailyLimit && $0.favoriteID == favorite.id }
-    }
-
-    private func appRow(_ favorite: Favorite) -> some View {
-        let rule = dailyRule(for: favorite)
-        return HStack(spacing: 8) {
-            Button { query = favorite.name } label: {
-                Text(favorite.name)
-                    .font(.system(size: appSize))
-                    .lineSpacing(appSize * 0.2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Filters the app controls")
-
-            Button(favorite.pauseSeconds == 0 ? "Off" : "\(favorite.pauseSeconds)s") { editor = .pause(favorite) }
-                .buttonStyle(BWButtonStyle())
-                .frame(width: 80)
-                .accessibilityLabel("Opening pause for \(favorite.name)")
-                .accessibilityValue(favorite.pauseSeconds == 0 ? "Off" : "\(favorite.pauseSeconds) seconds")
-
-            Button(rule.map { "\($0.allowanceMinutes)m" } ?? "Off") { editLimit(for: favorite) }
-                .buttonStyle(BWButtonStyle())
-                .frame(width: 80)
-                .opacity(canUseScreenTime ? 1 : 0.45)
-                .accessibilityLabel("Daily limit for \(favorite.name)")
-                .accessibilityValue(!canUseScreenTime ? "Access required" : rule.map { status(for: $0) } ?? "Off")
-        }
-        .padding(.horizontal, 8)
-        .frame(minHeight: 48)
-    }
-
-    private func editLimit(for favorite: Favorite) {
-        if let rule = dailyRule(for: favorite) {
-            editor = .rule(rule)
-        } else if canUseScreenTime {
-            var rule = FocusRule(kind: .dailyLimit)
-            rule.name = favorite.name
-            rule.favoriteID = favorite.id
-            editor = .rule(rule)
-        } else {
-            requestAccess()
-        }
-    }
-
-    private func savePause(_ favorite: Favorite, seconds: Int) -> Bool {
-        var updated = FavoriteStore.load()
-        guard let index = updated.firstIndex(where: { $0.id == favorite.id }) else { return false }
-        let current = updated[index]
-        if current.pauseSeconds == seconds { return true }
-        guard let replacement = Favorite(id: current.id, name: current.name, method: current.method,
-                                         destination: current.destination, pauseSeconds: seconds,
-                                         isOnHome: current.isOnHome) else { return false }
-        updated[index] = replacement
-        guard FavoriteStore.save(updated) else { return false }
-        favorites = updated
-        WidgetCenter.shared.reloadTimelines(ofKind: FavoriteStore.widgetKind)
-        onFavoritesChange()
-        return true
-    }
-
-    @ViewBuilder
-    private var accessControls: some View {
-        #if targetEnvironment(simulator)
-        BWCopy("Screen Time controls require a physical iPhone.")
-        #else
-        BWCopy("Allow Screen Time access to set app limits, block apps on a schedule, and view usage. You choose which apps the rules apply to.")
-        BWRow("Allow Screen Time access", action: requestAccess)
-            .disabled(isRequesting)
-        if authorization.authorizationStatus == .denied,
-           let settings = URL(string: UIApplication.openSettingsURLString) {
-            BWRow("Open Settings") { openURL(settings) }
-        }
-        #endif
-    }
-
-    private func status(for rule: FocusRule) -> String {
-        if !canUseScreenTime { return "\(rule.kind.title) · Access required" }
-        if rule.needsSelection { return "\(rule.kind.title) · Choose apps again" }
-        if rule.active { return "\(rule.kind.title) · Blocking" }
-        return "\(rule.kind.title) · \(rule.allowanceMinutes) min per day"
-    }
-
-    private func requestAccess() {
-        guard !isRequesting else { return }
-        isRequesting = true
-        message = nil
-        Task { @MainActor in
-            defer { isRequesting = false }
-            do {
-                try await authorization.requestAuthorization(for: .individual)
-                refresh()
-            } catch {
-                refresh()
-                message = "Screen Time access is unavailable. Check this app’s Screen Time access in Settings."
-            }
-        }
-    }
-
-    private func refresh() { refresh(access: authorization.authorizationStatus) }
-
-    private func refresh(access: AuthorizationStatus) {
-        favorites = FavoriteStore.load()
-        do {
-            rules = try FocusRuleStore.refresh(access: access)
-            if access == .approved { message = nil }
-        } catch {
-            message = error.localizedDescription
-        }
-    }
-}
-
-struct ScheduleSettingsRows: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var authorization = AuthorizationCenter.shared
-    @State private var rules: [FocusRule] = []
-    @State private var editor: FocusRule?
-    @State private var message: String?
+    @State private var loadError: String?
+    @State private var damaged = false
+    @State private var confirmingReset = false
+    @State private var alertMessage: String?
+    @State private var updating = false
+    @State private var editorRule: FocusRule?
 
     private var allowed: Bool {
         #if targetEnvironment(simulator)
         false
         #else
-        authorization.authorizationStatus == .approved
+        authorization.authorizationStatus.canManageScreenTime
         #endif
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !allowed {
-                #if targetEnvironment(simulator)
-                BWCopy("Screen Time controls require a physical iPhone.", size: 13)
-                #else
-                BWCopy("Allow Screen Time access to block apps on a schedule.", size: 13)
-                #endif
+        BWPage(title: "Detox", hideTitle: true) {
+            if allowed {
+                UsageReports { selection in
+                    var limit = FocusRule(kind: .dailyLimit)
+                    limit.selection = selection
+                    editorRule = limit
+                }
+                .disabled(updating || damaged)
+            } else {
+                accessControls
             }
-            TimelineView(.everyMinute) { _ in
-                ForEach(rules) { rule in
-                    BWRow(rule.name, detail: status(for: rule)) { editor = rule }
-                    BWToggle("\(rule.name) enabled", isOn: Binding(
-                        get: { rule.enabled },
-                        set: { enabled in
-                            do {
-                                try FocusRuleStore.setEnabled(enabled, for: rule)
-                                refresh()
-                            } catch {
-                                message = error.localizedDescription
-                            }
-                        }
-                    ))
+
+            if let loadError {
+                BWCopy(loadError, size: 14)
+                BWRow("Try again", chevron: "arrow.clockwise") { refresh() }
+                if damaged {
+                    BWRow("Reset limits and schedules") { confirmingReset = true }
+                        .disabled(updating)
                 }
             }
-            BWRow("Create schedule") { editor = FocusRule(kind: .schedule) }
-                .disabled(!allowed)
-            if let message { BWCopy(message, size: 13) }
-        }
-        .navigationDestination(isPresented: Binding(
-            get: { editor != nil },
-            set: { if !$0 { editor = nil } }
-        )) {
-            if let editor {
-                FocusRuleEditor(rule: editor, existing: rules.contains { $0.id == editor.id }, onChange: refresh)
+
+            if !damaged {
+                ruleSection(.dailyLimit)
+                ruleSection(.schedule)
             }
         }
-        .onAppear { refresh() }
+        .navigationDestination(isPresented: Binding(
+            get: { editorRule != nil },
+            set: { if !$0 { editorRule = nil } }
+        )) {
+            if let rule = editorRule {
+                FocusRuleEditor(
+                    rule: rule,
+                    existing: rules.contains { $0.id == rule.id }
+                )
+                .id(rule.id)
+            }
+        }
+        .onChange(of: authorization.authorizationStatus) { old, new in
+            let revoked = old.canManageScreenTime && !new.canManageScreenTime
+            refresh(access: revoked ? .denied : new)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
         }
-        .onChange(of: authorization.authorizationStatus) { old, new in
-            refresh(access: old == .approved && new == .notDetermined ? .denied : new)
+        .onAppear { refresh() }
+        .confirmationDialog("Reset all limits and schedules?", isPresented: $confirmingReset, titleVisibility: .visible) {
+            Button("Reset limits and schedules", role: .destructive) {
+                update { try await FocusRuleStore.resetDamagedRules() }
+            }
+        } message: {
+            Text("This removes all saved daily limits and schedules, including any blocks they apply. Your Focus switch stays as it is.")
+        }
+        .alert("Detox", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { alertMessage = nil }
+        } message: {
+            Text(alertMessage ?? "")
         }
     }
 
-    private func status(for rule: FocusRule) -> String {
-        if !rule.enabled { return "Off" }
-        if !allowed { return "Paused · Screen Time access required" }
-        if rule.needsSelection { return "Choose apps again" }
-        if rule.active { return "Active" }
-        let calendar = Calendar.current
-        let start = calendar.date(bySettingHour: rule.startMinute / 60,
-                                  minute: rule.startMinute % 60, second: 0, of: .now) ?? .now
-        let end = calendar.date(bySettingHour: rule.endMinute / 60,
-                                minute: rule.endMinute % 60, second: 0, of: .now) ?? .now
-        return "\(start.formatted(date: .omitted, time: .shortened))–\(end.formatted(date: .omitted, time: .shortened))"
+    @ViewBuilder
+    private var accessControls: some View {
+        #if targetEnvironment(simulator)
+        BWCopy("You can explore the editors here. Selecting apps, saving rules and viewing usage require a physical iPhone.", size: 14)
+        #else
+        BWCopy("Use Screen Time to see your usage and block apps, categories or websites. Your activity stays on this iPhone.", size: 14)
+        BWAction("Allow Screen Time access", primary: true) { requestAccess() }
+            .disabled(updating)
+        if authorization.authorizationStatus == .denied,
+           let settings = URL(string: UIApplication.openSettingsURLString) {
+            BWRow("Open iPhone Settings") { openURL(settings) }
+        }
+        #endif
     }
 
-    private func refresh() { refresh(access: authorization.authorizationStatus) }
+    @ViewBuilder
+    private func ruleSection(_ kind: FocusRule.Kind) -> some View {
+        let limits = kind == .dailyLimit
+        let matching = rules.filter { $0.kind == kind }
+        BWDivider()
+        BWSection(limits ? "Daily limits" : "Schedules")
+        if matching.isEmpty {
+            BWCopy(limits ? "Set a daily time allowance for an app, category or website."
+                          : "Block apps during work hours or overnight.", size: 14)
+        } else {
+            TimelineView(.everyMinute) { _ in
+                VStack(spacing: 0) {
+                    ForEach(matching) { rule in
+                        RuleRow(
+                            rule: rule,
+                            allowed: allowed,
+                            open: { editorRule = rule },
+                            toggle: { toggleSchedule(rule) }
+                        )
+                    }
+                }
+            }
+            .disabled(updating)
+        }
+        BWRow(limits ? "Add daily limit" : "Add schedule", chevron: "plus") {
+            #if targetEnvironment(simulator)
+            editorRule = FocusRule(kind: kind)
+            #else
+            if allowed {
+                editorRule = FocusRule(kind: kind)
+            } else {
+                requestAccess { editorRule = FocusRule(kind: kind) }
+            }
+            #endif
+        }
+        .disabled(updating)
+    }
 
-    private func refresh(access: AuthorizationStatus) {
+    private func toggleSchedule(_ rule: FocusRule) {
+        if !rule.enabled && (!allowed || rule.needsSelection || !rule.hasSelection) {
+            var draft = rule
+            draft.enabled = true
+            if allowed {
+                editorRule = draft
+            } else {
+                draft.selection = FamilyActivitySelection()
+                draft.needsSelection = true
+                requestAccess { editorRule = draft }
+            }
+            return
+        }
+        update { try await FocusRuleStore.setEnabled(!rule.enabled, for: rule) }
+    }
+
+    private func requestAccess(onSuccess: (() -> Void)? = nil) {
+        update {
+            do {
+                try await authorization.requestAuthorization(for: .individual)
+                if allowed { onSuccess?() }
+            } catch {
+                alertMessage = "Screen Time access is unavailable. Check this app’s Screen Time access in Settings."
+            }
+        }
+    }
+
+    private func update(_ work: @escaping @MainActor () async throws -> Void) {
+        guard !updating else { return }
+        updating = true
+        Task { @MainActor in
+            defer { updating = false }
+            do {
+                try await work()
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+            await load(access: authorization.authorizationStatus)
+        }
+    }
+
+    private func refresh(access: AuthorizationStatus? = nil) {
+        Task { await load(access: access ?? authorization.authorizationStatus) }
+    }
+
+    private func load(access: AuthorizationStatus) async {
+        #if !targetEnvironment(simulator)
         do {
-            rules = try FocusRuleStore.refresh(access: access).filter { $0.kind == .schedule }
-            message = nil
+            rules = try await FocusRuleStore.refresh(access: access)
+            loadError = nil
+            damaged = false
         } catch {
-            message = error.localizedDescription
+            if case FocusRuleError.damaged = error {
+                damaged = true
+                rules = []
+            } else if let saved = try? await FocusRuleStore.rules() {
+                rules = saved
+            }
+            loadError = error.localizedDescription
         }
+        #endif
     }
 }
 
-private struct FavoritePauseEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var message: String?
-    let favorite: Favorite
-    let save: (Int) -> Bool
+private struct RuleRow: View {
+    let rule: FocusRule
+    let allowed: Bool
+    let open: () -> Void
+    let toggle: () -> Void
+    @ScaledMetric(relativeTo: .body) private var titleSize = 18.0
+    @ScaledMetric(relativeTo: .footnote) private var detailSize = 13.0
+
+    private var detail: String {
+        let schedule = rule.kind == .schedule
+        let boundary = schedule
+            ? "\(rule.timeWindowLabel) · \(weekdaySummary(rule.weekdays))"
+            : "\(formattedDuration(TimeInterval(rule.allowanceMinutes) * 60)) a day"
+        if !rule.enabled { return "Off · \(boundary)" }
+        if !allowed { return "Paused · Screen Time access required · \(boundary)" }
+        if rule.needsSelection { return "Choose apps again · \(boundary)" }
+        if rule.active { return (schedule ? "Blocking · " : "Limit reached · ") + boundary }
+        return boundary
+    }
 
     var body: some View {
-        BWPage(title: "Opening pause") {
-            BWCopy(favorite.name, size: 22)
-            ForEach(Set([0, 5, 10, 15, 30, favorite.pauseSeconds]).sorted(), id: \.self) { seconds in
-                BWAction(seconds == 0 ? "Off" : "\(seconds) seconds", primary: seconds == favorite.pauseSeconds) {
-                    if save(seconds) {
-                        dismiss()
-                    } else {
-                        message = "Couldn’t save the opening pause. Reopen Detox and try again."
+        HStack(spacing: 8) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Group {
+                            if !rule.trimmedName.isEmpty {
+                                Text(rule.trimmedName)
+                            } else if allowed, rule.hasSelection, !rule.needsSelection {
+                                ActivityTitle(selection: rule.selection, fallback: rule.selectionSummary)
+                            } else {
+                                Text(rule.kind.title)
+                            }
+                        }
+                        .font(.system(size: titleSize))
+                        Text(detail)
+                            .font(.system(size: detailSize))
+                            .foregroundStyle(BWPalette.muted)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if rule.kind == .dailyLimit {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(BWPalette.muted)
                     }
                 }
-                .accessibilityValue(seconds == favorite.pauseSeconds ? "Selected" : "")
+                .padding(.vertical, 8)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
             }
-            if let message { BWCopy(message, size: 13) }
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Edit \(rule.kind.title.lowercased())")
+
+            if rule.kind == .schedule {
+                Button(action: toggle) {
+                    BWSwitchCapsule(isOn: rule.enabled)
+                        .padding(.vertical, 10)
+                        .padding(.leading, 8)
+                        .contentShape(Rectangle())
+                }
+                .sensoryFeedback(.impact(weight: .light), trigger: rule.enabled)
+                .accessibilityLabel("\(rule.displayTitle) enabled")
+                .accessibilityValue(rule.enabled ? "On" : "Off")
+            }
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
     }
 }
 
 private struct FocusRuleEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @ObservedObject private var authorization = AuthorizationCenter.shared
     @State private var draft: FocusRule
+    @State private var minutes: String
+    @State private var pickerSelection = FamilyActivitySelection(includeEntireCategory: false)
     @State private var isPicking = false
     @State private var isConfirmingDeletion = false
+    @State private var saving = false
     @State private var message: String?
-    @ScaledMetric(relativeTo: .body) private var rowSize = 18
+    @ScaledMetric(relativeTo: .body) private var rowSize = 18.0
+    @ScaledMetric(relativeTo: .callout) private var chipWidth = 80.0
     private let original: FocusRule
     private let existing: Bool
-    private let onChange: () -> Void
 
-    init(rule: FocusRule, existing: Bool, onChange: @escaping () -> Void) {
+    init(rule: FocusRule, existing: Bool) {
         _draft = State(initialValue: rule)
+        _minutes = State(initialValue: String(rule.allowanceMinutes))
         original = rule
         self.existing = existing
-        self.onChange = onChange
     }
 
-    private var allowed: Bool { authorization.authorizationStatus == .approved }
+    private var allowed: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        authorization.authorizationStatus.canManageScreenTime
+        #endif
+    }
+
+    private var validMinutes: Int? {
+        guard minutes.allSatisfy(\.isNumber), let value = Int(minutes),
+              FocusRule.allowanceRange.contains(value) else { return nil }
+        return value
+    }
+
+    private var editable: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        allowed || (existing && draft.kind == .schedule && !draft.enabled)
+        #endif
+    }
+
+    private var canSave: Bool {
+        guard !saving else { return false }
+        let pausing = existing && draft.kind == .schedule && !draft.enabled
+        if !pausing {
+            guard allowed, draft.hasSelection, !draft.needsSelection,
+                  draft.selection.shieldLimitMessage == nil else { return false }
+        }
+        switch draft.kind {
+        case .dailyLimit: return validMinutes != nil
+        case .schedule: return draft.duration >= 15 && !draft.weekdays.isEmpty
+        }
+    }
 
     var body: some View {
         BWPage(title: draft.kind.title) {
-            if draft.kind == .schedule {
-                BWToggle("Schedule enabled", isOn: $draft.enabled)
-            }
             if !allowed {
-                BWCopy("Screen Time access is required to change this rule.")
+                #if targetEnvironment(simulator)
+                BWCopy("Choose apps and save on a physical iPhone.", size: 14)
+                #else
+                BWCopy("Allow Screen Time access to use this rule.", size: 14)
+                if let settings = URL(string: UIApplication.openSettingsURLString) {
+                    BWRow("Open iPhone Settings") { openURL(settings) }
+                }
+                #endif
             } else if draft.needsSelection {
-                BWCopy("Choose your apps again to restore this rule.")
+                BWCopy("Choose your apps again to restore this rule.", size: 14)
             }
 
-            Group {
-                BWField("Rule name", text: $draft.name)
-                if draft.favoriteID != nil {
-                    BWCopy("Choose this same app in Apple’s picker to set its daily limit.", size: 13)
-                }
-                BWRow(draft.kind == .dailyLimit ? "Choose app" : "Choose apps") { isPicking = true }
-                ForEach(Array(draft.apps), id: \.self) { token in
-                    Label(token)
-                        .labelStyle(.titleOnly)
-                        .font(.system(size: rowSize))
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .padding(.horizontal, 8)
-                }
-                BWCopy(draft.kind == .dailyLimit
-                     ? "Choose one app. Keep Phone, Settings, and Black&White Phone available."
-                     : "Choose individual apps. Keep Phone, Settings, and Black&White Phone available.", size: 13)
+            if draft.kind == .schedule {
+                BWToggle("Enabled", isOn: $draft.enabled)
+            }
+
+            BWRow("Apps & websites", detail: draft.hasSelection ? draft.selectionSummary : "Choose apps, categories or websites") {
+                pickerSelection = draft.selection
+                isPicking = true
             }
             .disabled(!allowed)
 
-            if draft.kind == .dailyLimit {
-                Picker("Time per day", selection: $draft.allowanceMinutes) {
-                    ForEach(FocusRule.allowances, id: \.self) { minutes in
-                        Text("\(minutes) min").tag(minutes)
-                    }
+            if allowed, draft.hasSelection {
+                if let warning = draft.selection.shieldLimitMessage {
+                    BWCopy(warning, size: 14)
+                } else {
+                    SelectedTokensList(selection: draft.selection)
                 }
-                .pickerStyle(.menu)
-                .font(.system(size: rowSize))
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .padding(.horizontal, 8)
-                .disabled(!allowed)
-                if allowed, existing, !original.needsSelection,
-                   original.selection == draft.selection,
-                   original.allowanceMinutes == draft.allowanceMinutes,
-                   let token = original.apps.first {
-                    DailyAllowanceReport(token: token, allowanceMinutes: original.allowanceMinutes)
-                }
-            } else {
-                scheduleOptions.disabled(!allowed)
             }
 
-            BWAction("Save rule", primary: true, action: save)
-                .disabled(!allowed && (draft.kind != .schedule || draft.enabled))
+            Group {
+                if draft.kind == .dailyLimit {
+                    allowanceOptions
+                } else {
+                    scheduleOptions
+                }
+                BWField(
+                    "Name (optional)",
+                    text: $draft.name,
+                    hint: draft.kind == .dailyLimit ? "e.g. Social media" : "e.g. Workday, Sleep"
+                )
+                .padding(.top, 12)
+            }
+            .disabled(!editable)
+
             if existing {
                 BWAction("Delete rule") { isConfirmingDeletion = true }
+                    .padding(.top, 8)
             }
-            if let message { BWCopy(message, size: 13) }
         }
-        .familyActivityPicker(isPresented: $isPicking, selection: $draft.selection)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            BWAction(saving ? "Saving…" : "Save", primary: true) { commit() }
+                .disabled(!canSave)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+                .background(BWPalette.paper)
+        }
+        .disabled(saving)
+        .allowsHitTesting(!saving)
+        .sheet(isPresented: $isPicking) {
+            FocusSelectionSheet(
+                title: draft.kind == .dailyLimit ? "Apps to limit" : "Apps to block",
+                selection: $pickerSelection,
+                allowed: allowed,
+                onSave: { chosen in
+                    guard allowed else { return }
+                    draft.selection = chosen
+                    draft.needsSelection = !draft.hasSelection
+                    isPicking = false
+                },
+                onCancel: { isPicking = false }
+            )
+        }
+        .onAppear {
+            if !existing && !draft.hasSelection && allowed {
+                pickerSelection = draft.selection
+                isPicking = true
+            }
+        }
         .onChange(of: authorization.authorizationStatus) { old, new in
-            if old == .approved, new != .approved {
+            if old.canManageScreenTime && !new.canManageScreenTime {
                 isPicking = false
-                draft.selection = FamilyActivitySelection(includeEntireCategory: false)
-                if existing { draft.needsSelection = true }
+                pickerSelection = FamilyActivitySelection()
+                draft.selection = FamilyActivitySelection()
+                draft.needsSelection = existing
             }
         }
         .confirmationDialog("Delete this rule?", isPresented: $isConfirmingDeletion, titleVisibility: .visible) {
-            Button("Delete rule", role: .destructive, action: delete)
+            Button("Delete rule", role: .destructive) { commit(deleting: true) }
+        }
+        .alert("Couldn’t update rule", isPresented: Binding(
+            get: { message != nil },
+            set: { if !$0 { message = nil } }
+        )) {
+            Button("OK", role: .cancel) { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var allowanceOptions: some View {
+        BWSection("Daily allowance")
+        BWCopy("Your selection shares one limit. Time already used today counts. The limit resets at midnight.", size: 14)
+        BWField("Minutes", text: $minutes, hint: "30")
+            .keyboardType(.numberPad)
+        if validMinutes == nil {
+            BWCopy("Enter a whole number from \(FocusRule.allowanceRange.lowerBound) to \(FocusRule.allowanceRange.upperBound) minutes.", size: 14)
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: 8)], spacing: 8) {
+            ForEach(FocusRule.allowances, id: \.self) { value in
+                BWChip(title: shortAllowance(value), selected: validMinutes == value) {
+                    minutes = String(value)
+                }
+                .frame(minHeight: 48)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+
+        if allowed, existing, !original.needsSelection,
+           original.selection == draft.selection,
+           original.allowanceMinutes == validMinutes,
+           original.hasSelection {
+            DailyAllowanceReport(selection: original.selection, allowanceMinutes: original.allowanceMinutes)
+                .padding(.top, 8)
         }
     }
 
@@ -442,6 +474,7 @@ private struct FocusRuleEditor: View {
         let calendar = Calendar.current
         let days = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
         return Group {
+            BWSection("Time")
             DatePicker("Starts", selection: time(\.startMinute), displayedComponents: .hourAndMinute)
                 .datePickerStyle(.compact)
                 .font(.system(size: rowSize))
@@ -452,19 +485,38 @@ private struct FocusRuleEditor: View {
                 .font(.system(size: rowSize))
                 .padding(8)
                 .frame(minHeight: 48)
-            if draft.endMinute < draft.startMinute {
-                BWCopy("Ends the following day.", size: 13)
+            if draft.duration < 15 {
+                BWCopy("Choose a window of at least 15 minutes.", size: 14)
+            } else if draft.endMinute < draft.startMinute {
+                BWCopy("Ends the following day.", size: 14)
             }
 
-            BWCopy("Starts on", size: 13)
-            ForEach(days, id: \.self) { day in
-                BWToggle(calendar.weekdaySymbols[day - 1], isOn: Binding(
-                    get: { draft.weekdays.contains(day) },
-                    set: { selected in
-                        if selected { draft.weekdays.insert(day) }
-                        else { draft.weekdays.remove(day) }
+            BWSection("Starts on")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(48, chipWidth * 0.62)), spacing: 6)], spacing: 6) {
+                ForEach(days, id: \.self) { day in
+                    let selected = draft.weekdays.contains(day)
+                    let short = calendar.shortWeekdaySymbols[day - 1]
+                    let full = calendar.weekdaySymbols[day - 1]
+                    Button {
+                        if selected { draft.weekdays.remove(day) }
+                        else { draft.weekdays.insert(day) }
+                    } label: {
+                        Text(short)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(selected ? BWPalette.paper : BWPalette.ink)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(selected ? BWPalette.ink : BWPalette.surface, in: Capsule())
                     }
-                ))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(full)
+                    .accessibilityValue(selected ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            if draft.weekdays.isEmpty {
+                BWCopy("Choose at least one start day.", size: 14)
             }
         }
     }
@@ -481,28 +533,40 @@ private struct FocusRuleEditor: View {
         }
     }
 
-    private func save() {
-        do {
-            try FocusRuleStore.save(draft)
-            onChange()
-            dismiss()
-        } catch {
-            report(error)
+    private func commit(deleting: Bool = false) {
+        guard !saving, deleting || canSave else { return }
+        if draft.kind == .dailyLimit, let validMinutes { draft.allowanceMinutes = validMinutes }
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                if deleting {
+                    try await FocusRuleStore.remove(original)
+                } else {
+                    try await FocusRuleStore.save(draft)
+                }
+                dismiss()
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
+}
 
-    private func delete() {
-        do {
-            try FocusRuleStore.remove(original)
-            onChange()
-            dismiss()
-        } catch {
-            report(error)
-        }
+private func shortAllowance(_ minutes: Int) -> String {
+    if minutes >= 60 {
+        let hours = minutes / 60
+        let rem = minutes % 60
+        return rem == 0 ? "\(hours)h" : "\(hours)h \(rem)m"
     }
+    return "\(minutes)m"
+}
 
-    private func report(_ error: Error) {
-        message = error.localizedDescription
-        UIAccessibility.post(notification: .announcement, argument: message)
-    }
+private func weekdaySummary(_ weekdays: Set<Int>) -> String {
+    if weekdays.count == 7 { return "Every day" }
+    if weekdays == [2, 3, 4, 5, 6] { return "Weekdays" }
+    if weekdays == [1, 7] { return "Weekends" }
+    let calendar = Calendar.current
+    let ordered = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }.filter { weekdays.contains($0) }
+    return ordered.map { calendar.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", ")
 }

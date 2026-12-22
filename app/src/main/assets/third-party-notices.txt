@@ -1,7 +1,7 @@
 Black&White Phone™ — third-party runtime notices
 
 This application includes code from the following third-party libraries.
-The index lists the 74 binary dependencies resolved for the Android release by Gradle;
+The index lists the 78 binary dependencies resolved for the Android release by Gradle;
 optimization can remove unused code. Identical embedded license texts are reproduced
 once. Build/test-only tools are not shipped.
 
@@ -68,12 +68,16 @@ com.google.android.gms:play-services-basement:18.9.0 — Android Software Develo
 com.google.android.gms:play-services-location:19.0.0 — Android Software Development Kit License (https://developer.android.com/studio/terms)
 com.google.android.gms:play-services-places-placereport:17.0.0 — Android Software Development Kit License (https://developer.android.com/studio/terms)
 com.google.android.gms:play-services-tasks:18.2.0 — Android Software Development Kit License (https://developer.android.com/studio/terms)
+com.google.android.play:core-common:2.0.4 — Play Core Software Development Kit Terms of Service (https://developer.android.com/guide/playcore/license)
+com.google.android.play:review-ktx:2.0.2 — Play Core Software Development Kit Terms of Service (https://developer.android.com/guide/playcore/license)
+com.google.android.play:review:2.0.2 — Play Core Software Development Kit Terms of Service (https://developer.android.com/guide/playcore/license)
 com.google.firebase:firebase-encoders-json:18.0.0 — Apache License 2.0 (full text below)
 com.google.firebase:firebase-encoders-proto:16.0.0 — Apache License 2.0 (full text below)
 com.google.firebase:firebase-encoders:17.0.0 — Apache License 2.0 (full text below)
 com.google.guava:listenablefuture:1.0 — Apache License 2.0 (full text below)
 javax.inject:javax.inject:1 — Apache License 2.0 (full text below)
 org.jetbrains.kotlin:kotlin-stdlib:2.1.20 — Apache License 2.0 (full text below)
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0 — Apache License 2.0 (full text below)
 org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1 — Apache License 2.0 (full text below)
 org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1 — Apache License 2.0 (full text below)
 org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3 — Apache License 2.0 (full text below)

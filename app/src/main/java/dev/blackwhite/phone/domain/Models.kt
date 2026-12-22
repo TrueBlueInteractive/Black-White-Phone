@@ -93,6 +93,8 @@ data class LauncherSettings(
     val silenceSwitchHeight: Float = .22f,
     val blockInfiniteFeeds: Boolean = false,
     val feedBlockingConsentVersion: Int = 0,
+    /** Earlier feed disclosures only covered Back and Home. */
+    val feedSupportAllowed: Boolean = false,
     val swipeApps: Map<SwipeDirection, String> = emptyMap(),
     val setupSeen: Set<SetupPermission> = emptySet(),
     val setupGranted: Set<SetupPermission> = emptySet(),
@@ -110,6 +112,7 @@ data class LauncherSettings(
     val onboardingGoal: OnboardingGoal? = null,
     /** Goals also chosen at first run that are still on the list to set up, in the order picked. */
     val nextGoals: List<OnboardingGoal> = emptyList(),
+    val supportInvitationSeen: Boolean = false,
 ) {
     val favoriteComponents: List<String> get() = (favoriteOrder.filter { it in favorites } + favorites).distinct()
     val focusSwitchBlockedPackages: Set<String> get() =

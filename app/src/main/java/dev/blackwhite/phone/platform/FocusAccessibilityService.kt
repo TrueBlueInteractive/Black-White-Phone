@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import dev.blackwhite.phone.data.SettingsStore
+import dev.blackwhite.phone.data.SupportHistory
 import dev.blackwhite.phone.data.UsageRepository
 import dev.blackwhite.phone.domain.BlockReason
 import dev.blackwhite.phone.domain.FocusRules
@@ -41,6 +42,7 @@ data class BlockedApp(val packageName: String, val label: String, val reason: Bl
 class FocusAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var store: SettingsStore
+    private val supportHistory by lazy { SupportHistory(this) }
     private lateinit var usage: UsageRepository
     private lateinit var catalog: AppCatalog
     private var currentPackage: String? = null
@@ -80,7 +82,13 @@ class FocusAccessibilityService : AccessibilityService() {
                     refreshInputPackages()
                     reconcile()
                 }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> reconcile()
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    if (intent.action == Intent.ACTION_USER_PRESENT && feedBlockingEnabled()) {
+                        // Only count the day. The invitation must wait for an actual blocked feed.
+                        supportHistory.feedReady(store.state.value)
+                    }
+                    reconcile()
+                }
             }
         }
     }
@@ -230,7 +238,7 @@ class FocusAccessibilityService : AccessibilityService() {
         InfiniteFeedPages.enabled(it.blockInfiniteFeeds, it.feedBlockingConsentVersion)
     }
 
-    private fun checkInfiniteFeed(observedPackage: String) {
+    private fun checkInfiniteFeed(observedPackage: String, allowSupport: Boolean = true) {
         if (feedEvaluation?.isActive == true) return
         feedEvaluation = scope.launch {
             delay((nextFeedActionAt - SystemClock.elapsedRealtime()).coerceAtLeast(80L))
@@ -259,6 +267,15 @@ class FocusAccessibilityService : AccessibilityService() {
                         if (observedPackage == InfiniteFeedPages.TIKTOK_PACKAGE &&
                             tikTokFeedWindow.activityFor(observedPackage, active.windowId) != activity) return@launch
                         nextFeedActionAt = SystemClock.elapsedRealtime() + 900L
+                        if (allowSupport && openFeedSupport()) {
+                            // An OEM can silently ignore startActivity. Recheck all identifiers before
+                            // falling back to normal blocking, and never send Back into our own page.
+                            scope.launch {
+                                delay(900)
+                                if (feedBlockingEnabled()) checkInfiniteFeed(observedPackage, allowSupport = false)
+                            }
+                            return@launch
+                        }
                         if (observedPackage == InfiniteFeedPages.TIKTOK_PACKAGE) performGlobalAction(GLOBAL_ACTION_HOME)
                         else if (!performGlobalAction(GLOBAL_ACTION_BACK)) performGlobalAction(GLOBAL_ACTION_HOME)
                     } finally {
@@ -325,6 +342,25 @@ class FocusAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun openFeedSupport(): Boolean {
+        if (pendingBlock.value != null || !supportHistory.feedReady(store.state.value)) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now < requestedFeedSupportUntil) return false
+        requestedFeedSupportUntil = now + 3_000
+        try {
+            startActivity(Intent(this, dev.blackwhite.phone.MainActivity::class.java)
+                .setAction(FEED_SUPPORT_ACTION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            return true
+        } catch (_: android.content.ActivityNotFoundException) {
+            // Fall through to the usual feed exit.
+        } catch (_: SecurityException) {
+            // A restricted activity transition must not defeat blocking.
+        }
+        requestedFeedSupportUntil = 0L
+        return false
     }
 
     private fun block(packageName: String, label: String, reason: BlockReason, home: ComponentName?) {
@@ -417,6 +453,14 @@ class FocusAccessibilityService : AccessibilityService() {
         val connected = mutableConnected.asStateFlow()
         private val mutablePendingBlock = MutableStateFlow<BlockedApp?>(null)
         val pendingBlock = mutablePendingBlock.asStateFlow()
+        // A foreground resume or an unrelated Home intent cannot claim a pending feed exit.
+        private const val FEED_SUPPORT_ACTION = "dev.blackwhite.phone.action.FEED_SUPPORT"
+        private var requestedFeedSupportUntil = 0L
+        internal fun receiveFeedSupport(intent: Intent): Long {
+            val until = requestedFeedSupportUntil
+            requestedFeedSupportUntil = 0L
+            return if (intent.action == FEED_SUPPORT_ACTION && SystemClock.elapsedRealtime() < until) until else 0L
+        }
         fun clearPendingBlock() { mutablePendingBlock.value = null }
         fun openNotifications(): Boolean {
             val service = activeService ?: return false

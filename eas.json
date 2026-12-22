@@ -21,9 +21,6 @@
     },
     "simulator": {
       "extends": "production",
-      "buildArtifactPaths": [
-        "ios/build/widget-layout/*.png"
-      ],
       "ios": {
         "simulator": true
       }
@@ -34,6 +31,20 @@
         "BW_IOS_UI_SMOKE": "1"
       },
       "buildArtifactPaths": [
+        "ios/build/device-build.log",
+        "ios/build/widget-layout/*.png",
+        "ios/build/ui-smoke.log",
+        "ios/build/ui-smoke.xcresult.zip",
+        "ios/build/ui-smoke-attachments/**/*"
+      ]
+    },
+    "device-checked": {
+      "extends": "device-development",
+      "env": {
+        "BW_IOS_UI_SMOKE": "1"
+      },
+      "buildArtifactPaths": [
+        "ios/build/device-build.log",
         "ios/build/widget-layout/*.png",
         "ios/build/ui-smoke.log",
         "ios/build/ui-smoke.xcresult.zip",

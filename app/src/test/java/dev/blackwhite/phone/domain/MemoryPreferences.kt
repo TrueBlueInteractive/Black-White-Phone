@@ -14,6 +14,7 @@ internal class MemoryPreferences {
         when (method.name) {
             "getAll" -> values.toMap()
             "contains" -> values.containsKey(args!![0])
+            "getBoolean", "getLong", "getStringSet" -> values[args!![0]] ?: args[1]
             "edit" -> editor()
             else -> error("Unexpected preference operation ${method.name}")
         }
@@ -23,14 +24,16 @@ internal class MemoryPreferences {
         val pending = mutableMapOf<String, Any?>()
         return Proxy.newProxyInstance(SharedPreferences.Editor::class.java.classLoader, arrayOf(SharedPreferences.Editor::class.java)) { self, method, args ->
             when (method.name) {
-                "putString" -> { pending[args!![0] as String] = args[1]; self }
+                "putString", "putBoolean", "putLong" -> { pending[args!![0] as String] = args[1]; self }
+                "putStringSet" -> { pending[args!![0] as String] = (args[1] as Set<*>?)?.toSet(); self }
                 "remove" -> { pending[args!![0] as String] = null; self }
-                "commit" -> if (failNextCommit) {
+                "commit", "apply" -> if (method.name == "commit" && failNextCommit) {
                     failNextCommit = false
                     false
                 } else {
                     pending.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
-                    true
+                    pending.clear()
+                    if (method.name == "commit") true else null
                 }
                 else -> error("Unexpected preference edit ${method.name}")
             }

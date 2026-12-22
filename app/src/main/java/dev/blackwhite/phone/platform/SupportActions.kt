@@ -5,8 +5,11 @@
 package dev.blackwhite.phone.platform
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.IntentSender
+import android.os.Build
 import androidx.core.net.toUri
 
 class SupportActions {
@@ -19,10 +22,12 @@ class SupportActions {
 
     fun reviewIntent(): Intent = Intent(Intent.ACTION_VIEW, PLAY_LISTING.toUri()).setPackage(PLAY_STORE)
 
-    fun recommendIntent(): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+    fun recommendIntent(): Intent = recommendIntent(null)
+
+    private fun recommendIntent(callback: IntentSender?): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, SHARE_TEXT)
-    }, null)
+    }, null, callback)
 
     fun contact(activity: Activity): Boolean = open(activity, contactIntent())
 
@@ -33,7 +38,16 @@ class SupportActions {
     fun leaveReview(activity: Activity): Boolean =
         open(activity, reviewIntent()) || open(activity, reviewIntent().setPackage(null))
 
-    fun recommend(activity: Activity): Boolean = open(activity, recommendIntent())
+    fun recommend(activity: Activity): Boolean {
+        val context = activity.baseContext ?: return false
+        // The system fills in the selection, so only this explicit, single-use callback is mutable.
+        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val callback = PendingIntent.getBroadcast(context, 0, Intent(context, ShareSelectionReceiver::class.java),
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT or mutable)
+        val opened = open(activity, recommendIntent(callback.intentSender))
+        if (!opened) callback.cancel()
+        return opened
+    }
 
     private fun open(activity: Activity, intent: Intent): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false

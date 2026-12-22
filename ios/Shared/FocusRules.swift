@@ -2,11 +2,60 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import Foundation
+#if os(Linux)
+import Glibc
+#else
 import Darwin
 import DeviceActivity
 import FamilyControls
-import Foundation
 import ManagedSettings
+#endif
+
+extension AuthorizationStatus {
+    var canManageScreenTime: Bool {
+        #if compiler(>=6.3)
+        if #available(iOS 26.4, *), self == .approvedWithDataAccess { return true }
+        #endif
+        return self == .approved
+    }
+}
+
+extension FamilyActivitySelection {
+    var focusItemCount: Int {
+        applicationTokens.count + categoryTokens.count + webDomainTokens.count
+    }
+
+    var focusSummary: String {
+        let apps = applicationTokens.count
+        let categories = categoryTokens.count
+        let sites = webDomainTokens.count
+        var parts: [String] = []
+        if apps > 0 { parts.append(apps == 1 ? "1 app" : "\(apps) apps") }
+        if categories > 0 { parts.append(categories == 1 ? "1 category" : "\(categories) categories") }
+        if sites > 0 { parts.append(sites == 1 ? "1 site" : "\(sites) sites") }
+        return parts.joined(separator: ", ")
+    }
+
+    var shieldLimitMessage: String? {
+        FocusPolicy.shieldLimitMessage(apps: applicationTokens.count,
+                                       categories: categoryTokens.count,
+                                       sites: webDomainTokens.count)
+    }
+
+    func applyShields(to settings: ManagedSettingsStore, active: Bool) {
+        let apps = active && !applicationTokens.isEmpty ? applicationTokens : nil
+        let categories: ShieldSettings.ActivityCategoryPolicy<Application>? = active && !categoryTokens.isEmpty
+            ? .specific(categoryTokens) : nil
+        let websites = active && !webDomainTokens.isEmpty ? webDomainTokens : nil
+        let webCategories: ShieldSettings.ActivityCategoryPolicy<WebDomain>? = active && !categoryTokens.isEmpty
+            ? .specific(categoryTokens) : nil
+        if settings.shield.applications != apps { settings.shield.applications = apps }
+        if settings.shield.applicationCategories != categories { settings.shield.applicationCategories = categories }
+        if settings.shield.webDomains != websites { settings.shield.webDomains = websites }
+        if settings.shield.webDomainCategories != webCategories { settings.shield.webDomainCategories = webCategories }
+    }
+}
 
 struct FocusRule: Codable, Identifiable {
     enum Kind: String, Codable, CaseIterable {
@@ -17,13 +66,13 @@ struct FocusRule: Codable, Identifiable {
     }
 
     static let allowances = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180]
+    static let allowanceRange = FocusPolicy.allowances
     static let threshold = DeviceActivityEvent.Name("allowance-reached")
     fileprivate static let prefix = "bw.focus."
 
     var id = UUID()
     var name = ""
     var kind: Kind
-    var favoriteID: UUID?
     var selection = FamilyActivitySelection(includeEntireCategory: false)
     var allowanceMinutes = 30
     var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -33,10 +82,15 @@ struct FocusRule: Codable, Identifiable {
     var enabledSetting: Bool?
     fileprivate var revision = UUID()
     fileprivate var slot = -1
+    fileprivate var combineEveryDay: Bool?
+
+    init(kind: Kind) {
+        self.kind = kind
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind, favoriteID, selection, allowanceMinutes, weekdays, startMinute, endMinute
-        case needsSelection, revision, slot
+        case id, name, kind, selection, allowanceMinutes, weekdays, startMinute, endMinute
+        case needsSelection, revision, slot, combineEveryDay
         case enabledSetting = "enabled"
     }
 
@@ -45,13 +99,74 @@ struct FocusRule: Codable, Identifiable {
         set { enabledSetting = newValue }
     }
 
-    var active: Bool {
-        enabled && !needsSelection && slot >= 0 && settings.shield.applications?.isEmpty == false
+    var apps: Set<ApplicationToken> { selection.applicationTokens }
+    var categories: Set<ActivityCategoryToken> { selection.categoryTokens }
+    var webDomains: Set<WebDomainToken> { selection.webDomainTokens }
+
+    var itemCount: Int { selection.focusItemCount }
+    var hasSelection: Bool { itemCount > 0 }
+
+    var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var selectionSummary: String { selection.focusSummary }
+
+    var timeWindowLabel: String {
+        let calendar = Calendar.current
+        let reference = Date(timeIntervalSinceReferenceDate: 0)
+        let start = calendar.date(bySettingHour: startMinute / 60, minute: startMinute % 60, second: 0, of: reference) ?? reference
+        let end = calendar.date(bySettingHour: endMinute / 60, minute: endMinute % 60, second: 0, of: reference) ?? reference
+        return "\(start.formatted(date: .omitted, time: .shortened))–\(end.formatted(date: .omitted, time: .shortened))"
     }
 
-    var apps: Set<ApplicationToken> { selection.applicationTokens }
+    var displayTitle: String {
+        if !trimmedName.isEmpty { return trimmedName }
+        if kind == .schedule { return timeWindowLabel }
+        return hasSelection ? selectionSummary : "Daily limit"
+    }
 
-    var duration: Int { (endMinute - startMinute + 24 * 60) % (24 * 60) }
+    var active: Bool {
+        guard enabled, !needsSelection, slot >= 0 else { return false }
+        let shield = settings.shield
+        if !apps.isEmpty, shield.applications?.isEmpty == false { return true }
+        if !webDomains.isEmpty, shield.webDomains?.isEmpty == false { return true }
+        guard !categories.isEmpty else { return false }
+        if case .specific(let blocked, _) = shield.applicationCategories, !blocked.isEmpty { return true }
+        if case .specific(let blocked, _) = shield.webDomainCategories, !blocked.isEmpty { return true }
+        return false
+    }
+
+    fileprivate var window: FocusWindow {
+        FocusWindow(weekdays: weekdays, startMinute: startMinute, endMinute: endMinute)
+    }
+
+    var duration: Int { window.duration }
+
+    func matches(
+        application: ApplicationToken?,
+        category: ActivityCategoryToken?,
+        webDomain: WebDomainToken?
+    ) -> Bool {
+        if let application, apps.contains(application) { return true }
+        if let category, categories.contains(category) { return true }
+        if let webDomain, webDomains.contains(webDomain) { return true }
+        return false
+    }
+
+    func shields(
+        application: ApplicationToken?,
+        category: ActivityCategoryToken?,
+        webDomain: WebDomainToken?
+    ) -> Bool {
+        guard slot >= 0 else { return false }
+        let shield = settings.shield
+        if let application, shield.applications?.contains(application) == true { return true }
+        if let webDomain, shield.webDomains?.contains(webDomain) == true { return true }
+        if let category {
+            if case .specific(let blocked, _) = shield.applicationCategories, blocked.contains(category) { return true }
+            if case .specific(let blocked, _) = shield.webDomainCategories, blocked.contains(category) { return true }
+        }
+        return false
+    }
 
     fileprivate var settings: ManagedSettingsStore {
         Self.settings(slot: slot)
@@ -71,21 +186,23 @@ struct FocusRule: Codable, Identifiable {
             )]
         }
 
-        return Dictionary(uniqueKeysWithValues: weekdays.map { day in
-            let endDay = endMinute < startMinute ? day % 7 + 1 : day
-            return (activity(day: day), DeviceActivitySchedule(
-                intervalStart: DateComponents(hour: startMinute / 60, minute: startMinute % 60, weekday: day),
-                intervalEnd: DateComponents(hour: endMinute / 60, minute: endMinute % 60, weekday: endDay),
+        let intervals = window.intervals(combineEveryDay: combineEveryDay == true)
+        return Dictionary(uniqueKeysWithValues: intervals.map { interval in
+            (activity(day: interval.day), DeviceActivitySchedule(
+                intervalStart: interval.start,
+                intervalEnd: interval.end,
                 repeats: true
             ))
         })
     }
 
-    fileprivate func startsMonitoring(using center: DeviceActivityCenter) throws {
+    fileprivate func startMonitoring(using center: DeviceActivityCenter, skipping monitored: Set<DeviceActivityName> = []) throws {
         let events: [DeviceActivityEvent.Name: DeviceActivityEvent]
         if kind == .dailyLimit {
             events = [Self.threshold: DeviceActivityEvent(
                 applications: apps,
+                categories: categories,
+                webDomains: webDomains,
                 threshold: DateComponents(hour: allowanceMinutes / 60, minute: allowanceMinutes % 60),
                 includesPastActivity: true
             )]
@@ -93,30 +210,30 @@ struct FocusRule: Codable, Identifiable {
             events = [:]
         }
 
-        for (name, schedule) in schedules {
+        for (name, schedule) in schedules where !monitored.contains(name) {
             try center.startMonitoring(name, during: schedule, events: events)
         }
     }
 
     fileprivate func validate() throws {
-        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FocusRuleError.name }
-        guard selection.categoryTokens.isEmpty, selection.webDomainTokens.isEmpty else {
-            throw FocusRuleError.apps
-        }
         if enabled || kind == .dailyLimit {
-            guard !apps.isEmpty else { throw FocusRuleError.apps }
+            guard hasSelection else { throw FocusRuleError.apps }
+            if let message = selection.shieldLimitMessage { throw FocusRuleError.oversizedSelection(message) }
         }
         switch kind {
         case .dailyLimit:
-            guard apps.count == 1 else { throw FocusRuleError.oneApp }
-            guard Self.allowances.contains(allowanceMinutes) else { throw FocusRuleError.allowance }
+            guard Self.allowanceRange.contains(allowanceMinutes) else { throw FocusRuleError.allowance }
         case .schedule:
-            guard !weekdays.isEmpty, duration >= 15 else { throw FocusRuleError.schedule }
+            guard window.valid else { throw FocusRuleError.schedule }
         }
     }
 
     fileprivate func hasSameMonitoring(as other: FocusRule) -> Bool {
-        guard enabled == other.enabled, kind == other.kind, apps == other.apps else { return false }
+        guard enabled == other.enabled,
+              kind == other.kind,
+              apps == other.apps,
+              categories == other.categories,
+              webDomains == other.webDomains else { return false }
         switch kind {
         case .dailyLimit:
             return allowanceMinutes == other.allowanceMinutes
@@ -131,14 +248,15 @@ struct FocusRule: Codable, Identifiable {
 }
 
 enum FocusRuleError: LocalizedError {
-    case storage, name, apps, oneApp, allowance, schedule, monitor, restore, access, tooMany
+    case storage, damaged, apps, allowance, schedule, monitor, restore, access, tooMany
+    case oversizedSelection(String)
 
     var errorDescription: String? {
         switch self {
         case .storage: "Couldn’t read or save Screen Time rules."
-        case .name: "Give the rule a name."
-        case .apps: "Select individual apps in Apple’s picker."
-        case .oneApp: "Choose one app for this daily limit."
+        case .damaged: "The saved limits and schedules are unreadable. Reset them to start again."
+        case .oversizedSelection(let message): message
+        case .apps: "Choose at least one app, category, or website."
         case .allowance: "Choose a daily allowance."
         case .schedule: "Choose at least one start day and a window of 15 minutes or longer."
         case .monitor: "Screen Time couldn’t start the rule. Check access and review your schedules."
@@ -152,57 +270,143 @@ enum FocusRuleError: LocalizedError {
 enum FocusRuleStore {
     private static let group = "group.dev.blackwhite.phone"
     // Screen Time accepts up to 20 simultaneous monitored intervals. Keep one extra store for a replacement.
-    private static let slots = 0...20
+    private static let slots = 0...FocusPolicy.monitorLimit
+    private static let workQueue = DispatchQueue(label: "dev.blackwhite.phone.rules", qos: .userInitiated)
 
     private struct State: Codable {
         var rules: [FocusRule] = []
         var pending: FocusRule?
         var reachedDay: [Int: Int] = [:]
         var retiredSlots: Set<Int> = []
-    }
 
-    static func rules() throws -> [FocusRule] {
-        try withState { _, state in state.rules }
-    }
-
-    static func shieldDetails(for token: ApplicationToken) -> (rule: FocusRule, end: Date?)? {
-        try? withState { _, state in
-            let rules = state.rules.filter { $0.enabled && !$0.needsSelection && $0.apps.contains(token) }
-            let active = rules.filter { $0.settings.shield.applications?.contains(token) == true }
-            guard let first = active.first else { return nil }
-            let now = Date.now
-            var activeEnds: [Date] = []
-            var upcomingStarts: [Date] = []
-            for rule in rules {
-                let isShielded = active.contains { $0.id == rule.id }
-                if rule.kind == .dailyLimit {
-                    let calendar = Calendar.autoupdatingCurrent
-                    guard isShielded, state.reachedDay[rule.slot] == today,
-                          let midnight = calendar.dateInterval(of: .day, for: now)?.end else { return (first, nil) }
-                    activeEnds.append(midnight)
-                } else {
-                    let intervals = rule.schedules.values.compactMap(\.nextInterval)
-                    let current = intervals.filter { $0.start <= now && now < $0.end }
-                    guard intervals.count == rule.weekdays.count, isShielded == !current.isEmpty else {
-                        return (first, nil)
-                    }
-                    activeEnds.append(contentsOf: current.map(\.end))
-                    upcomingStarts.append(contentsOf: intervals.map(\.start).filter { $0 > now })
-                }
+        var isValid: Bool {
+            guard Set(rules.map(\.id)).count == rules.count else { return false }
+            var all = rules
+            if let pending { all.append(pending) }
+            let assigned = all.filter { $0.enabled && !$0.needsSelection }.map(\.slot)
+            let occupied = Set(assigned)
+            guard Set(all.map(\.revision)).count == all.count,
+                  occupied.count == assigned.count,
+                  occupied.isDisjoint(with: retiredSlots),
+                  retiredSlots.allSatisfy(slots.contains),
+                  reachedDay.keys.allSatisfy(occupied.contains) else { return false }
+            return all.allSatisfy { rule in
+                let monitored = rule.enabled && !rule.needsSelection
+                return (monitored ? slots.contains(rule.slot) : rule.slot == -1)
+                    && (rule.kind == .schedule ? rule.window.valid : FocusRule.allowanceRange.contains(rule.allowanceMinutes))
             }
-            guard let end = activeEnds.max(), upcomingStarts.allSatisfy({ $0 > end }) else { return (first, nil) }
-            return (first, end)
+        }
+    }
+
+    // DeviceActivityCenter can wait on a system service. Serialize the entire
+    // save/rollback transaction away from the UI, including reads from the app.
+    // Monitor callbacks use the file lock directly and can run during registration.
+    @MainActor
+    private static func onWorker<T>(_ body: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            workQueue.async { continuation.resume(with: Result(catching: body)) }
         }
     }
 
     @MainActor
-    static func save(_ draft: FocusRule) throws {
+    static func rules() async throws -> [FocusRule] {
+        try await onWorker { try withState { _, state in state.rules } }
+    }
+
+    @MainActor
+    static func save(_ draft: FocusRule) async throws {
+        let allowed = AuthorizationCenter.shared.authorizationStatus.canManageScreenTime
+        try await onWorker { try save(draft, allowed: allowed) }
+    }
+
+    @MainActor
+    static func setEnabled(_ enabled: Bool, for rule: FocusRule) async throws {
+        guard rule.kind == .schedule else { return }
+        let allowed = AuthorizationCenter.shared.authorizationStatus.canManageScreenTime
+        try await onWorker {
+            guard var saved = try withState({ _, state in state.rules.first { $0.id == rule.id } }) else { return }
+            saved.enabled = enabled
+            try save(saved, allowed: allowed)
+        }
+    }
+
+    @MainActor
+    static func remove(_ rule: FocusRule) async throws {
+        try await onWorker { try deleteRule(rule) }
+    }
+
+    @MainActor
+    static func refresh(access: AuthorizationStatus) async throws -> [FocusRule] {
+        try await onWorker { try reconcile(access: access) }
+    }
+
+    // Only the explicit, confirmed reset can discard undecodable data. If
+    // storage is temporarily unavailable or a new file is valid, leave it alone.
+    @MainActor
+    static func resetDamagedRules() async throws {
+        try await onWorker {
+            let reset = try withLockedFile { url -> Bool in
+                do {
+                    _ = try read(from: url)
+                    return false
+                } catch FocusRuleError.damaged {
+                    var state = State(retiredSlots: Set(slots))
+                    try write(state, to: url)
+                    try clearRetiredSlots(in: &state, at: url)
+                    return true
+                }
+            }
+            if reset {
+                let center = DeviceActivityCenter()
+                let activities = center.activities.filter { $0.rawValue.hasPrefix(FocusRule.prefix) }
+                if !activities.isEmpty { center.stopMonitoring(activities) }
+            }
+        }
+    }
+
+    static func shieldDetails(
+        application: ApplicationToken? = nil,
+        category: ActivityCategoryToken? = nil,
+        webDomain: WebDomainToken? = nil
+    ) -> (rule: FocusRule, end: Date?)? {
+        try? withState { _, state in
+            let rules = state.rules.filter {
+                $0.enabled && !$0.needsSelection && $0.matches(application: application, category: category, webDomain: webDomain)
+            }
+            let active = rules.filter {
+                $0.shields(application: application, category: category, webDomain: webDomain)
+            }
+            guard let first = active.first else { return nil }
+            let now = Date.now
+            var blocking: [DateInterval] = []
+            for rule in rules {
+                let isShielded = active.contains { $0.id == rule.id }
+                if rule.kind == .dailyLimit {
+                    guard isShielded else { continue }
+                    guard state.reachedDay[rule.slot] == today,
+                          let day = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: now) else { return (first, nil) }
+                    blocking.append(day)
+                } else {
+                    let schedules = rule.schedules
+                    let intervals = schedules.values.compactMap(\.nextInterval)
+                    let current = intervals.filter { $0.start <= now && now < $0.end }
+                    guard intervals.count == schedules.count, isShielded == !current.isEmpty else {
+                        return (first, nil)
+                    }
+                    blocking.append(contentsOf: intervals)
+                }
+            }
+            return (first, FocusPolicy.blockingEnd(now: now, intervals: blocking))
+        }
+    }
+
+    private static func save(_ draft: FocusRule, allowed: Bool) throws {
         try draft.validate()
         if draft.kind == .schedule && !draft.enabled {
-            try saveDisabled(draft)
+            try saveDisabled(draft, allowed: allowed)
             return
         }
-        guard AuthorizationCenter.shared.authorizationStatus == .approved else { throw FocusRuleError.access }
+        guard allowed else { throw FocusRuleError.access }
 
         let center = DeviceActivityCenter()
         let previous = try recover(center: center).first { $0.id == draft.id }
@@ -210,22 +414,23 @@ enum FocusRuleStore {
         let monitoring = Set(center.activities)
         let activeOldActivities = monitoring.intersection(oldActivities)
         var replacement = draft
-        replacement.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        replacement.name = draft.trimmedName
         if let previous, !previous.needsSelection, oldActivities.isSubset(of: monitoring),
            previous.hasSameMonitoring(as: draft) {
             try withState { url, state in
                 guard let index = state.rules.firstIndex(where: { $0.id == previous.id }) else { return }
                 state.rules[index].name = replacement.name
-                state.rules[index].favoriteID = replacement.favoriteID
                 try write(state, to: url)
             }
             return
         }
         replacement.needsSelection = false
         replacement.revision = UUID()
-        let monitorCount = monitoring.count + replacement.schedules.count
-        guard monitorCount - activeOldActivities.count <= 20 else { throw FocusRuleError.tooMany }
-        let mustReplaceInPlace = monitorCount > 20
+        replacement.combineEveryDay = true
+        let plan = FocusPolicy.replacement(monitored: monitoring.count, replacing: activeOldActivities.count,
+                                           adding: replacement.schedules.count)
+        guard plan != .overCapacity else { throw FocusRuleError.tooMany }
+        let mustReplaceInPlace = plan == .stopFirst
         try withState { url, state in
             let occupied = Set(state.rules.map(\.slot))
             guard let slot = slots.first(where: { !occupied.contains($0) }) else { throw FocusRuleError.tooMany }
@@ -236,7 +441,7 @@ enum FocusRuleStore {
 
         do {
             if mustReplaceInPlace { center.stopMonitoring(Array(activeOldActivities)) }
-            try replacement.startsMonitoring(using: center)
+            try replacement.startMonitoring(using: center)
             try withState { url, state in
                 state.pending = nil
                 if let index = state.rules.firstIndex(where: { $0.id == replacement.id }) {
@@ -246,8 +451,11 @@ enum FocusRuleStore {
                 }
                 if let previous {
                     let currentDay = today
+                    let sameTargets = previous.apps == replacement.apps
+                        && previous.categories == replacement.categories
+                        && previous.webDomains == replacement.webDomains
                     if previous.kind == .dailyLimit, replacement.kind == .dailyLimit,
-                       previous.apps == replacement.apps, replacement.allowanceMinutes < previous.allowanceMinutes,
+                       sameTargets, replacement.allowanceMinutes <= previous.allowanceMinutes,
                        state.reachedDay[previous.slot] == currentDay {
                         state.reachedDay[replacement.slot] = currentDay
                     }
@@ -262,9 +470,9 @@ enum FocusRuleStore {
             _ = try? recover(center: center)
             if mustReplaceInPlace, let previous {
                 do {
-                    try previous.startsMonitoring(using: center)
+                    try previous.startMonitoring(using: center)
                 } catch {
-                    _ = try? refresh(access: .approved)
+                    _ = try? reconcile(access: .approved)
                     throw FocusRuleError.restore
                 }
             }
@@ -277,27 +485,18 @@ enum FocusRuleStore {
         if !mustReplaceInPlace, !oldActivities.isEmpty { center.stopMonitoring(Array(oldActivities)) }
     }
 
-    @MainActor
-    static func setEnabled(_ enabled: Bool, for rule: FocusRule) throws {
-        guard rule.kind == .schedule else { return }
-        guard var saved = try rules().first(where: { $0.id == rule.id }) else { return }
-        saved.enabled = enabled
-        try save(saved)
-    }
-
-    @MainActor
-    private static func saveDisabled(_ draft: FocusRule) throws {
+    private static func saveDisabled(_ draft: FocusRule, allowed: Bool) throws {
         let center = DeviceActivityCenter()
         _ = try recover(center: center)
         let activities = try withState { url, state -> [DeviceActivityName] in
             var updated = draft
-            updated.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            updated.name = draft.trimmedName
             updated.slot = -1
             updated.revision = UUID()
             let old: FocusRule?
             if let index = state.rules.firstIndex(where: { $0.id == draft.id }) {
                 old = state.rules[index]
-                if AuthorizationCenter.shared.authorizationStatus != .approved {
+                if !allowed {
                     updated.selection = state.rules[index].selection
                     updated.needsSelection = state.rules[index].needsSelection
                 }
@@ -314,8 +513,7 @@ enum FocusRuleStore {
         if !activities.isEmpty { center.stopMonitoring(activities) }
     }
 
-    @MainActor
-    static func remove(_ rule: FocusRule) throws {
+    private static func deleteRule(_ rule: FocusRule) throws {
         let activities = try withState { url, state -> [DeviceActivityName] in
             guard let index = state.rules.firstIndex(where: { $0.id == rule.id }) else { return [] }
             let removed = state.rules.remove(at: index)
@@ -327,32 +525,49 @@ enum FocusRuleStore {
         if !activities.isEmpty { DeviceActivityCenter().stopMonitoring(activities) }
     }
 
-    @MainActor
-    static func refresh(access: AuthorizationStatus) throws -> [FocusRule] {
+    private static func reconcile(access: AuthorizationStatus) throws -> [FocusRule] {
         let center = DeviceActivityCenter()
         if access == .denied {
             let activities = center.activities.filter { $0.rawValue.hasPrefix(FocusRule.prefix) }
             try withState { url, state in
-                let updated = state.rules.contains { !$0.needsSelection } || state.pending != nil
+                let updated = state.rules.contains { !$0.needsSelection || $0.hasSelection } || state.pending != nil
                 if updated {
                     if let pending = state.pending { retire(pending, in: &state) }
                     state.pending = nil
-                    for index in state.rules.indices { suspend(index, in: &state) }
+                    for index in state.rules.indices {
+                        suspend(index, in: &state)
+                        state.rules[index].selection = FamilyActivitySelection(includeEntireCategory: false)
+                    }
                     try write(state, to: url)
                 }
                 try clearRetiredSlots(in: &state, at: url)
             }
             if !activities.isEmpty { center.stopMonitoring(activities) }
         }
-        guard access == .approved else { return try rules() }
+        guard access.canManageScreenTime else { return try withState { _, state in state.rules } }
 
-        _ = try recover(center: center)
+        let saved = try recover(center: center)
         let monitored = Set(center.activities)
+        // A missing interval can follow a reboot, or termination midway through
+        // a replacement at capacity. Re-register it before asking for user help.
+        // The system can deliver a threshold callback synchronously, so we must
+        // be outside the App Group lock during registration.
+        var failed: Set<UUID> = []
+        for rule in saved where rule.enabled && !rule.needsSelection {
+            do {
+                try rule.validate()
+                if !Set(rule.schedules.keys).isSubset(of: monitored) {
+                    try rule.startMonitoring(using: center, skipping: monitored)
+                }
+            } catch {
+                failed.insert(rule.id)
+            }
+        }
         let (rules, changed) = try withState { url, state in
             var changed = false
             for index in state.rules.indices where state.rules[index].enabled && !state.rules[index].needsSelection {
                 let rule = state.rules[index]
-                if !Set(rule.schedules.keys).isSubset(of: monitored) {
+                if failed.contains(rule.id) {
                     suspend(index, in: &state)
                     changed = true
                 } else {
@@ -411,12 +626,9 @@ enum FocusRuleStore {
             let now = Date.now
             shouldShield = rule.schedules.values.contains { isCurrent($0, at: now) }
         }
-        let requested = shouldShield ? rule.apps : nil
-        let settings = rule.settings
-        if settings.shield.applications != requested { settings.shield.applications = requested }
+        rule.selection.applyShields(to: rule.settings, active: shouldShield && rule.selection.shieldLimitMessage == nil)
     }
 
-    @MainActor
     private static func recover(center: DeviceActivityCenter) throws -> [FocusRule] {
         let state = try withState { url, state in
             if let pending = state.pending {
@@ -437,7 +649,6 @@ enum FocusRuleStore {
         retire(state.rules[index], in: &state)
         state.rules[index].needsSelection = true
         state.rules[index].slot = -1
-        state.rules[index].selection = FamilyActivitySelection(includeEntireCategory: false)
     }
 
     private static func retire(_ rule: FocusRule, in state: inout State) {
@@ -454,6 +665,13 @@ enum FocusRuleStore {
     }
 
     private static func withState<T>(_ change: (URL, inout State) throws -> T) throws -> T {
+        try withLockedFile { url in
+            var state = try read(from: url)
+            return try change(url, &state)
+        }
+    }
+
+    private static func withLockedFile<T>(_ change: (URL) throws -> T) throws -> T {
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
             throw FocusRuleError.storage
         }
@@ -463,16 +681,22 @@ enum FocusRuleStore {
         guard flock(lock, LOCK_EX) == 0 else { throw FocusRuleError.storage }
         defer { flock(lock, LOCK_UN) }
 
-        let url = directory.appendingPathComponent("focus-rules.json")
-        var state: State
+        return try change(directory.appendingPathComponent("focus-rules.json"))
+    }
+
+    private static func read(from url: URL) throws -> State {
+        let state: State
         do {
             state = try JSONDecoder().decode(State.self, from: Data(contentsOf: url))
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            state = State()
+            return State()
+        } catch is DecodingError {
+            throw FocusRuleError.damaged
         } catch {
             throw FocusRuleError.storage
         }
-        return try change(url, &state)
+        guard state.isValid else { throw FocusRuleError.damaged }
+        return state
     }
 
     private static func write(_ state: State, to url: URL) throws {

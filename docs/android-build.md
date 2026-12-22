@@ -11,7 +11,7 @@ The wrapper distribution and wrapper JAR match the published [Gradle checksums](
 
 `app/src/main/assets/third-party-notices.txt` preserves runtime library licenses and attributions and is packaged in every APK and App Bundle. Update its module/version index and notices when changing dependencies. Test-only JUnit/JSON and build tools are not application dependencies.
 
-Google Play Billing (`com.android.billingclient:billing`) is the one closed-source dependency. It serves the optional tips under Support this project and brings Play services, datatransport and Firebase encoder modules with it. Its manifest asks for `INTERNET` to send Google its own diagnostics; `AndroidManifest.xml` removes that permission, and `WebSearchTest` fails if it returns. `ACCESS_NETWORK_STATE` and `com.android.vending.BILLING` remain. A real purchase has to be checked on a phone through a Play Console testing track, with the `tip_small`, `tip_medium` and `tip_large` one-time products created.
+The app source uses MPL 2.0. All Android variants include proprietary Google Play libraries for optional tips and in-app reviews. There is no separate build without Google libraries. Review 2.0.2, its Kotlin extensions and Core Common 2.0.4 use the [Play Core SDK terms](https://developer.android.com/guide/playcore/license). Billing also brings Play services, datatransport and Firebase encoder modules. The app manifest removes `INTERNET`, and `WebSearchTest` checks that it stays absent. `ACCESS_NETWORK_STATE` and `com.android.vending.BILLING` remain.
 
 Set `ANDROID_HOME` to your SDK directory, or create an ignored `local.properties` with `sdk.dir=/absolute/path/to/Android/Sdk`. Open the repository root in Android Studio, or run from that directory:
 
@@ -20,6 +20,32 @@ Set `ANDROID_HOME` to your SDK directory, or create an ignored `local.properties
 ```
 
 The QA APK is `app/build/outputs/apk/debug/app-debug.apk`. The test reports are in `app/build/reports/tests/testDebugUnitTest/` and the lint report is `app/build/reports/lint-results-debug.html`.
+
+## Testing Google Play reviews
+
+The [native review card](https://developer.android.com/guide/playcore/in-app-review) is automatic. Only the production package installed by Google Play can request it. Wait at least seven local calendar days after the setup invitation and the most recent Support visit. Then complete a normal task outside setup. End Focus on Home, change and save a nonempty Favorites list, or save a new or changed enabled schedule. Stay on Home or Detox for a few seconds. Navigating away, starting another task or leaving the app should prevent a late card.
+
+The app reserves one request per local installation before asking Play. It presents no preliminary question and never follows a failed or suppressed request with a store redirect. Play decides whether to display the card. The [completion callback](https://developer.android.com/guide/playcore/in-app-review/kotlin-java) reveals neither display nor submission. A previous feedback email or listing handoff suppresses the automatic request. A request skips the feedback step in later automatic Support visits and restarts the Support cooldown.
+
+For the actual card use [Google’s internal track procedure](https://developer.android.com/guide/playcore/in-app-review/test) with an eligible primary tester account. No public release is needed. A debug or sideloaded APK cannot exercise that path. The explicit **Settings → Support this project → Feedback → Review on Google Play** link opens the listing immediately in all builds, even if the native quota was reached.
+
+## Testing tips
+
+In Play Console, open Black&White Phone → Monetize with Play → Products → One-time products. Each tip has one active, backward-compatible **Buy** option named `buy`. Checkout allows one tip at a time. The app reads names and local prices from Play.
+
+| Product ID | Store name | Euro price |
+| --- | --- | ---: |
+| `tip_small` | Small tip | €1.00 |
+| `tip_medium` | Medium tip | €5.00 |
+| `tip_large` | Large tip | €10.00 |
+
+When changing prices, check the final amount in each euro market. Play’s bulk conversion can change even euro prices through tax adjustments and rounding. Other currencies use Play’s regional conversions.
+
+Use a [license tester](https://developer.android.com/google/play/billing/test/setup) and a build with package `dev.blackwhite.phone`, for example from the internal test track. The regular debug and benchmark builds have package suffixes and cannot fetch this catalog. `DonationScreenTest` uses test offers to exercise the page without opening checkout.
+
+On first run, successfully configure a goal and finish any remaining goals. Check that **Donate?** shows the project description and local prices directly. Choose Not now and verify that setup ends without a share or review prompt. Reopen the app and check that **Donate?** stays closed.
+
+Open Settings → Support this project. Check the names and local prices in ascending order. Cancel once, then use [Google Play test payment methods](https://developer.android.com/google/play/billing/test) to check approval, decline and pending payment. Verify the approved tip shows Thank you and the same amount can be selected again. A pending tip must not show Thank you. If it completes while the app is closed, reopening the app should finish the purchase even if Support stays closed.
 
 ## Publisher release
 

@@ -1,0 +1,11 @@
+<!-- The Play icon uses the central 72 dp of this 108 dp canvas. See branding/black-white-phone.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M35 65V36Q35 28 43 28H65Q68.3 28 70 30L55.8 44.2L47 39Q45 37.8 45 40.2V55Z M73 43V72Q73 80 65 80H43Q39.7 80 38 78L46 70L69 55.8Q71.8 54 69 52.2L65.8 50.2Z M32.6 71.6L71.6 32.6A2.687 2.687 0 0 1 75.4 36.4L36.4 75.4A2.687 2.687 0 0 1 32.6 71.6Z" />
+</vector>

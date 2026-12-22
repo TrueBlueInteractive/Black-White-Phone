@@ -42,7 +42,8 @@ internal fun navigationParent(destination: Destination, path: List<Destination>)
     path.indexOf(destination).takeIf { it > 0 }?.let { path[it - 1] } ?: Destination.HOME
 
 @Composable
-fun TextRow(label: String, detail: String? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun TextRow(label: String, detail: String? = null, modifier: Modifier = Modifier, enabled: Boolean = true,
+    symbol: UiSymbol = UiSymbol.CHEVRON, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     var focused by remember { mutableStateOf(false) }
@@ -60,7 +61,7 @@ fun TextRow(label: String, detail: String? = null, modifier: Modifier = Modifier
                 Copy(label, size = 18, color = ink)
                 if (detail != null) Copy(detail, size = 13, color = p.muted)
             }
-            UiIcon(UiSymbol.CHEVRON, size = 16.dp)
+            UiIcon(symbol, size = if (symbol == UiSymbol.CHEVRON) 16.dp else 24.dp)
         }
     }
 }
@@ -122,6 +123,7 @@ fun PermissionsScreen(permissions: PermissionStatus, dndAccess: Boolean?,
         !permissions.serviceConnected -> "Allowed · Not connected"
         else -> "Allowed"
     }, onClick = onAccessibilitySettings)
+    if (!permissions.serviceConnected) AccessibilityTutorial()
     TextRow("Usage access", if (permissions.usageAccess) "Allowed" else "Not allowed", onClick = onUsageSettings)
     TextRow("Do Not Disturb", when (dndAccess) { true -> "Allowed"; false -> "Not allowed"; null -> "Checking…" }, onClick = onDndSettings)
     TextRow("Microphone", "${if (permissions.microphoneGranted) "Allowed" else "Not allowed"} · App info → Permissions", onClick = onAppPermissions)
