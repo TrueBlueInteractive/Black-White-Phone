@@ -43,7 +43,7 @@ struct FeedSessionGuide: View {
             BWCopy("2. Tap OK on the guide, then accept the iOS screen sharing request.")
             BWCopy("3. Tap outside the panel to open the app. Leave sharing on.")
             BWCopy("When a feed is detected, sharing stops. Tap Close on the Screen Time prompt.", size: 14)
-            BWCopy("Sharing stops when the app’s controls disappear or after 10 minutes. To stop sooner, tap the iOS capture indicator.", size: 14)
+            BWCopy("Sharing stops if the controls stay hidden or after 10 minutes. To stop sooner, tap the iOS capture indicator.", size: 14)
         }
     }
 }
@@ -52,8 +52,8 @@ struct FeedPrivacyNote: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             BWSection("Privacy and limits")
-            BWCopy("iOS shares the full screen. This iPhone checks the title, navigation labels and video controls. No screen images, text or audio are saved or uploaded.", size: 14)
-            BWCopy("The blocker can miss a feed or interrupt a regular video. Another app may briefly appear in these areas when you switch.", size: 14)
+            BWCopy("iOS shares the full screen. This iPhone checks the selected tab, title and video controls. No screen images, text or audio are saved or uploaded.", size: 14)
+            BWCopy("The blocker can miss a feed or interrupt a regular video. When you switch apps, sharing may continue briefly, up to 8 seconds if YouTube Home hid its controls.", size: 14)
         }
     }
 }

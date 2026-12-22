@@ -33,9 +33,12 @@ struct FeedHandoffView: View {
                         details.toggle()
                     }
                     if details {
-                        Text("iOS shares the full screen with Black&White Phone. It checks the title, navigation and video controls for \(feed).")
+                        Text("iOS shares the full screen with Black&White Phone. It checks the selected tab, title and video controls for \(feed).")
                             .accessibilityIdentifier("feedSharingDetails")
-                        Text("Keep sharing on while using \(handoff.app.rawValue). Sharing stops if the blocker detects \(feed), loses the app’s controls or reaches 10 minutes. Another app may briefly appear when you switch.")
+                        Text("Sharing stops when the blocker detects \(feed), loses track of the app or reaches 10 minutes. Another app may briefly appear when you switch.")
+                        if handoff.app == .youtube {
+                            Text("YouTube hides its tabs as you scroll. On Home, the blocker waits up to 8 seconds for them to return.")
+                        }
                         BWToggle("Skip this guide next time", detail: "iOS will still ask for permission.", isOn: $skipGuide)
                     }
                     cancel

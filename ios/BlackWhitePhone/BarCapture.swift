@@ -327,6 +327,8 @@ private final class BarCaptureSession: NSObject, SCContentSharingPickerObserver,
             let format = CVPixelBufferGetPixelFormatType(image)
             let tenBit = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
                          format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+            let videoRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+                             format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
             guard CVPixelBufferGetPlaneCount(image) >= 1,
                   CVPixelBufferGetWidthOfPlane(image, 0) == w,
                   CVPixelBufferGetHeightOfPlane(image, 0) == h,
@@ -335,7 +337,8 @@ private final class BarCaptureSession: NSObject, SCContentSharingPickerObserver,
             let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
             guard stride >= w * (tenBit ? 2 : 1) else { return nil }
             return FeedRegions.read(width: w, height: h, bounds: bounds, checkYouTubeLabels: checkYouTubeLabels) { x, y in
-                bytes[y * stride + (tenBit ? 2 * x + 1 : x)]
+                let value = bytes[y * stride + (tenBit ? 2 * x + 1 : x)]
+                return videoRange ? FeedRegions.expandVideoLuma(value) : value
             }
         default: return nil
         }

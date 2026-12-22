@@ -20,9 +20,9 @@ On iOS 27 or later, choose Instagram, YouTube, Snapchat or TikTok in Screen Time
 
 You can expand How it works to read the details or skip the guide on future visits. Each visit still needs your approval. You can decline the request or tap the iOS capture indicator to stop early.
 
-iOS delivers full display frames. Up to three times a second, this iPhone examines the title area, bottom navigation and video controls along the right edge. Apple Vision reads the title area locally when video controls may be visible. When YouTube’s icons are unclear, it can also check the navigation labels and YouTube heading up to once a second. No screen images, recognized text or audio are saved or uploaded.
+iOS delivers full display frames. Up to three times a second, this iPhone examines the title area, bottom navigation and video controls along the right edge. For Reels and Shorts it checks which tab is selected and whether the player controls stay in place. Apple Vision reads the title area locally when video controls may be visible. When YouTube’s icons are unclear, it can also check the navigation labels and YouTube heading up to once a second. No screen images, recognized text or audio are saved or uploaded.
 
-iOS does not tell us exactly when you leave an app. Another app may briefly appear in these areas. The detector can miss a feed or mistake other screens for it. Losing the controls, returning to Black&White Phone or reaching the ten-minute session limit stops sharing and restores the prompt.
+iOS does not tell us exactly when you leave an app. Another app may briefly appear in these areas. When YouTube Home hides its tabs during scrolling, the blocker waits up to 8 seconds for recognizable controls to return. The detector can miss a feed or mistake other screens for it. Losing track of the app, returning to Black&White Phone or reaching the ten-minute session limit stops sharing and restores the prompt.
 
 To explain why sharing stopped, the app and its Screen Time extension share one local cache entry containing the app’s opaque token, a reason and the time. The prompt uses it for up to 45 seconds. Starting another session or changing protection clears it. The app keeps no list of past sessions.
 

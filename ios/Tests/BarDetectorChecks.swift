@@ -27,9 +27,13 @@ struct BarDetectorChecks {
         precondition(BarSample.headings(["Following"]) == [.tiktok])
         precondition(BarSample.headings(["Reels · Friends"]) == [.instagram])
         for app in [FeedTarget.instagram, .youtube] {
-            for dark in [true, false] { checkScrolling(app, dark: dark) }
+            for dark in [true, false] {
+                checkScrolling(app, dark: dark)
+                for count in 4...5 { checkSelectedTab(app, count: count, dark: dark) }
+            }
         }
         checkYouTubeHome()
+        checkHiddenYouTubeBar()
         #if canImport(Vision)
         if #available(macOS 14.0, iOS 17.0, *) { checkVision() }
         #endif
@@ -37,6 +41,10 @@ struct BarDetectorChecks {
     }
 
     private static func checkBounds() {
+        precondition(FeedRegions.expandVideoLuma(0) == 0)
+        precondition(FeedRegions.expandVideoLuma(16) == 0)
+        precondition(FeedRegions.expandVideoLuma(235) == 255)
+        precondition(FeedRegions.expandVideoLuma(255) == 255)
         for (w, h) in [(375, 812), (393, 852), (430, 932)] {
             let bounds = CGRect(x: 0, y: 0, width: w, height: h)
             for scale in 1...3 {
@@ -57,24 +65,68 @@ struct BarDetectorChecks {
         }
     }
 
+    // Draw the two leftmost glyphs at point resolution. The detector must infer
+    // their selection from the pixels, without any injected recognition flags.
+    private struct VideoTabs {
+        let app: FeedTarget
+        let homeSelected: Bool
+        var videoIndex = 1
+
+        // The upper half of the Shorts silhouette. Rotate it for the lower lobe.
+        private static let shortsRows: [ClosedRange<Int>] = [
+            3...6, 1...8, -1 ... 9, -3 ... 9, -5 ... 9, -7 ... 9,
+            -8 ... 9, -9 ... 8, -9 ... 6, -9 ... 4, -9 ... 6, -8 ... 8
+        ]
+
+        private func video(_ x: Int, _ y: Int) -> Bool {
+            if app == .youtube {
+                guard abs(y) <= 11 else { return false }
+                return Self.shortsRows[11 - abs(y)].contains(y > 0 ? -x : x)
+            }
+            let dx = max(0, abs(x) - 5)
+            let dy = max(0, y - 5, -6 - y)
+            return dx * dx + dy * dy <= 25
+        }
+
+        func ink(index: Int, x: Int, y: Int) -> Bool {
+            guard abs(x) <= 11, abs(y) <= 11 else { return false }
+            if index == 0 {
+                let house = abs(x) <= min(10, y + 12) && y <= 10
+                let door = abs(x) <= 3 && y >= 3
+                let hollow = abs(x) <= min(8, y + 9) && y <= 8 && (abs(x) > 5 || y < 1)
+                return house && !door && (homeSelected || !hollow)
+            }
+            guard video(x, y) else { return false }
+            let play = (-3...4).contains(x) && 2 * abs(y) <= 5 - x
+            if !homeSelected { return !play }
+            let hollow = video(x - 2, y) && video(x + 2, y) && video(x, y - 2) && video(x, y + 2)
+            return !hollow || play
+        }
+    }
+
     // Exercise the same pixel path as the camera-free capture callback, with
     // different icon counts, outlines, badges and a top separator.
     private static func image(count: Int, dark: Bool, controls: Int, labeled: String,
                               offset: Int = 0, visibleTabs: Set<Int>? = nil, competing: Bool = false,
-                              actions: Bool = false, checkLabels: Bool = false,
+                              actions: Bool = false, checkLabels: Bool = false, videoTabs: VideoTabs? = nil,
                               read: ((FeedRegions.Band) -> [String])? = nil) -> BarSample {
         let w = 375, h = 812
         let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        let centerY = h - (videoTabs == nil ? 58 : 60)
         let regions = FeedRegions.read(width: w, height: h, bounds: bounds, checkYouTubeLabels: checkLabels) { x, y in
             if y >= h - 96 {
                 if competing && abs(y - (h - 22)) <= 8 && abs(x % 90 - 59) <= 8 {
                     return dark ? 246 : 15
                 }
                 let index = min(count - 1, x * count / w)
-                let dx = x - ((2 * index + 1) * w / (2 * count)), dy = y - (h - 58)
+                let dx = x - ((2 * index + 1) * w / (2 * count)), dy = y - centerY
                 let r = max(abs(dx), abs(dy))
-                let icon = r <= 11 && (index == 1 || r > 8)
-                let badge = (11...15).contains(dx) && (-17 ... -13).contains(dy)
+                let icon: Bool
+                if let videoTabs, index == 0 || index == videoTabs.videoIndex {
+                    icon = videoTabs.ink(index: index, x: dx, y: dy)
+                }
+                else { icon = r <= 11 && (index == 1 || r > 8) }
+                let badge = videoTabs == nil && (11...15).contains(dx) && (-17 ... -13).contains(dy)
                 let ink = ((icon || badge) && (visibleTabs?.contains(index) ?? true)) || y == h - 96
                 return ink == dark ? 246 : 15
             }
@@ -89,6 +141,63 @@ struct BarDetectorChecks {
             return UInt8((x + y) % 65)
         }!
         return BarSample.analyze(regions, checkYouTubeLabels: checkLabels) { read?($0) ?? [labeled] }
+    }
+
+    private static func checkSelectedTab(_ app: FeedTarget, count: Int, dark: Bool) {
+        let context = "\(app.rawValue), \(count) tabs, dark=\(dark)"
+        func frame(home: Bool, title: String = "", controls: Int = 3, offset: Int = 0) -> BarSample {
+            let sample = image(count: count, dark: dark, controls: controls, labeled: title, offset: offset,
+                               videoTabs: VideoTabs(app: app, homeSelected: home))
+            precondition(sample.tabs.count == count && sample.rail.count == controls, "Malformed fixture: \(context)")
+            return sample
+        }
+        let feed = frame(home: false)
+        let home = frame(home: true, controls: 4)
+        let shelf = frame(home: true, title: app.feed, controls: 4)
+        precondition(feed.titles.isEmpty && shelf.titles == [app])
+        var cold = BarWatch(app: app)
+        precondition(cold.receive(feed) == .watching)
+        precondition(cold.receive(feed) == .interrupt, "Missed untitled feed at launch: \(context)")
+        var changedTitle = BarWatch(app: app)
+        let forYou = frame(home: false, title: "For you")
+        precondition(changedTitle.receive(forYou) == .watching)
+        precondition(changedTitle.receive(forYou) == .interrupt)
+        var wrongApp = BarWatch(app: app == .instagram ? .youtube : .instagram)
+        for _ in 0..<3 { precondition(wrongApp.receive(feed) != .interrupt) }
+        var coldHome = BarWatch(app: app)
+        for _ in 0..<3 { precondition(coldHome.receive(shelf) == .watching, "Home blocked at launch: \(context)") }
+        let partialShelf = image(count: count, dark: dark, controls: 4, labeled: app.feed,
+                                 visibleTabs: [0, count - 1], videoTabs: VideoTabs(app: app, homeSelected: true))
+        for _ in 0..<3 { precondition(coldHome.receive(partialShelf) == .watching) }
+        if app == .instagram && count == 5 {
+            let alternate = image(count: count, dark: dark, controls: 4, labeled: "",
+                                  videoTabs: VideoTabs(app: app, homeSelected: false, videoIndex: 3))
+            var later = BarWatch(app: app)
+            precondition(later.receive(alternate) == .watching)
+            precondition(later.receive(alternate) == .interrupt)
+        }
+
+        // The same rail can appear on Home beside a named shelf. The selected
+        // Home tab must also break a pending match from the preceding video.
+        var watch = BarWatch(app: app)
+        for sample in [home, home, shelf, shelf, feed, shelf, feed, home] {
+            precondition(watch.receive(sample) == .watching, "Home triggered or lost tracking: \(context)")
+        }
+        let weak = frame(home: false, controls: 2)
+        for sample in [feed, weak, weak, feed] {
+            precondition(watch.receive(sample) == .watching, "Partial rail triggered: \(context)")
+        }
+        for offset in [18, 36, 54] {
+            let moving = frame(home: false, offset: offset)
+            precondition(watch.receive(moving) == .watching, "Moving rail triggered: \(context)")
+        }
+        precondition(watch.receive(frame(home: false, offset: 56)) == .interrupt,
+                     "Stationary rail with minor jitter missed: \(context)")
+
+        // A filled second square surrounded by outlined squares is not a video tab.
+        let generic = image(count: count, dark: dark, controls: 4, labeled: "")
+        var unrelated = BarWatch(app: app)
+        for _ in 0..<4 { precondition(unrelated.receive(generic) == .watching, "Generic row triggered: \(context)") }
     }
 
     private static func check(_ app: FeedTarget, count: Int, dark: Bool) {
@@ -179,6 +288,45 @@ struct BarDetectorChecks {
             precondition(mixed.receive(launch) == .waiting)
         }
         precondition(mixed.receive(hidden) == .lost)
+    }
+
+    private static func checkHiddenYouTubeBar() {
+        let home = image(count: 4, dark: true, controls: 0, labeled: "",
+                         videoTabs: VideoTabs(app: .youtube, homeSelected: true))
+        let hidden = BarSample(tabs: [], rail: [], titles: [])
+        let start = ContinuousClock.now
+        var watch = BarWatch(app: .youtube)
+        precondition(watch.receive(home, at: start) == .watching)
+        // A paused preview can generate three high-contrast shapes. Stable
+        // positions alone don't make them a replacement navigation bar.
+        let preview = BarSample(tabs: [18, 234, 310].map { .init(center: $0, mask: 0xff) },
+                                rail: [], titles: [])
+        var previewWatch = watch
+        for _ in 0..<4 { precondition(previewWatch.receive(preview, at: start) == .waiting) }
+        precondition(previewWatch.receive(home, at: start.advanced(by: .seconds(4))) == .watching)
+        var threeTabs = watch
+        let replacement = image(count: 3, dark: false, controls: 0, labeled: "")
+        for _ in 0..<2 { precondition(threeTabs.receive(replacement, at: start) == .waiting) }
+        precondition(threeTabs.receive(replacement, at: start) == .lost)
+        // A long upward scroll can hide the entire bar for several seconds.
+        // The frame counter and the idle watchdog must agree about the deadline.
+        for i in 1...20 {
+            let t = start.advanced(by: .milliseconds(335 * i))
+            precondition(watch.receive(hidden, at: t) == .waiting && !watch.lostControls(at: t))
+        }
+        var expired = watch
+        let end = start.advanced(by: .milliseconds(8335))
+        precondition(expired.lostControls(at: end))
+        precondition(expired.receive(home, at: end) == .lost)
+        precondition(watch.receive(home, at: start.advanced(by: .seconds(7))) == .watching)
+        precondition(!watch.lostControls(at: end))
+        let otherApp = image(count: 5, dark: true, controls: 0, labeled: "")
+        for _ in 0..<2 { precondition(watch.receive(otherApp, at: end) == .waiting) }
+        precondition(watch.receive(otherApp, at: end) == .lost)
+
+        var unknown = BarWatch(app: .youtube)
+        precondition(unknown.receive(hidden, at: start) == .waiting)
+        precondition(unknown.lostControls(at: start.advanced(by: .seconds(2))))
     }
 
     private static func checkYouTubeHome() {

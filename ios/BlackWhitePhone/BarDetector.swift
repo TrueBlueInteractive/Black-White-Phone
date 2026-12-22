@@ -17,6 +17,12 @@ struct FeedRegions: Sendable {
     let navigation: Band
     let navigationLabels: Band?
 
+    // Both 8-bit and high-byte 10-bit video-range buffers encode black
+    // and white at 16 and 235. Match the full-range thresholds used for RGB.
+    static func expandVideoLuma(_ value: UInt8) -> UInt8 {
+        UInt8(clamping: ((Int(value) - 16) * 255 + 109) / 219)
+    }
+
     static func read(width: Int, height: Int, bounds: CGRect, checkYouTubeLabels: Bool = false,
                      pixel: (Int, Int) -> UInt8) -> Self? {
         guard bounds.origin == .zero, (300...600).contains(bounds.width),
@@ -63,6 +69,34 @@ private extension FeedRegions.Band {
         let x: Int
         let y: Int
         let mask: UInt64
+        let w: Int
+        let h: Int
+        let inkCount: Int
+
+        // The small mask preserves the silhouette but can fill in the play
+        // triangle. Measure the fill and the central cutout at point resolution.
+        func glyph(in ink: [Bool], stride: Int) -> BarSample.Glyph {
+            guard (15...34).contains(w), (16...34).contains(h) else { return .other }
+            let top = Int(mask & 0xff), bottom = Int(mask >> 56)
+            let fill = inkCount * 100 / (w * h)
+            // A pitched roof above two sides and a central doorway.
+            let doorway = !ink[(y + h / 2 - 2) * stride + x]
+            if doorway, top & 0x81 == 0, top & 0x18 == 0x18, bottom & 0x66 == 0x66 {
+                return .house(filled: fill >= 54)
+            }
+            // The two lobes of Shorts lean in opposite directions.
+            let shorts = w <= h && top & 0x03 == 0 && top & 0xc0 != 0 &&
+                bottom & 0xc0 == 0 && bottom & 0x03 != 0
+            let rounded = top & 0x7e == 0x7e && bottom & 0x7e == 0x7e
+            guard shorts || rounded else { return .other }
+            let app: FeedTarget = shorts ? .youtube : .instagram
+            guard fill >= (shorts ? 58 : 70) else { return .video(app, filled: false) }
+            var hole = 0
+            for row in (y - 2)...(y + 2) {
+                for col in (x - 2)...(x + 2) where !ink[row * stride + col] { hole += 1 }
+            }
+            return hole >= 7 ? .video(app, filled: true) : .other
+        }
     }
 
     // Keep compact, high-contrast shapes. Text, separators, the home
@@ -105,7 +139,8 @@ private extension FeedRegions.Band {
                 let y = (point / width - top) * 8 / h
                 mask |= 1 << (y * 8 + x)
             }
-            found.append(Component(x: (left + right) / 2, y: (top + bottom) / 2, mask: mask))
+            found.append(Component(x: (left + right) / 2, y: (top + bottom) / 2, mask: mask,
+                                   w: w, h: h, inkCount: queue.count))
         }
         return found
     }
@@ -127,7 +162,8 @@ private extension FeedRegions.Band {
             var row: [BarSample.Icon] = []
             for other in icons where abs(icon.y - other.y) <= 8 {
                 if let last = row.last, other.x - last.center < 38 { continue }
-                row.append(.init(center: other.x, mask: other.mask))
+                row.append(.init(center: other.x, mask: other.mask,
+                                 glyph: other.glyph(in: ink, stride: width)))
             }
             // Partially obscured bars can sit beside a larger, unrelated row
             // during scrolling. Compare each plausible row independently.
@@ -140,7 +176,10 @@ private extension FeedRegions.Band {
     func controlRail() -> [BarSample.Control] {
         var best: [BarSample.Control] = []
         // White overlaid video controls on a changing background.
-        for threshold: UInt8 in [228, 198] {
+        // On very bright video, separate the white outline from the image
+        // behind it before giving up on a partly visible rail.
+        for threshold: UInt8 in [228, 198, 246] {
+            if threshold == 246 && best.count >= 3 { break }
             var ink = [Bool](repeating: false, count: pixels.count)
             for y in 1..<(height - 1) {
                 for x in 1..<(width - 1) {
@@ -171,14 +210,31 @@ private extension Array where Element == BarSample.Icon {
         guard let first, let last else { return false }
         return last.center - first.center >= points
     }
+
+    // Text and video can create a few persistent components with large
+    // gaps. Require roughly even spacing before treating them as a new app.
+    var hasTabSpacing: Bool {
+        guard count >= 3, let first, let last else { return false }
+        let step = (last.center - first.center) / (count - 1)
+        return zip(self, dropFirst()).allSatisfy { left, right in
+            abs(right.center - left.center - step) <= step / 3
+        }
+    }
 }
 
 // Neither the screen regions nor the recognized text leave the per-frame
 // analysis. Only tab shapes and control positions survive into the next sample.
 struct BarSample: Sendable {
+    enum Glyph: Equatable, Sendable {
+        case house(filled: Bool)
+        case video(FeedTarget, filled: Bool)
+        case other
+    }
+
     struct Icon: Sendable, Equatable {
         let center: Int
         let mask: UInt64
+        var glyph: Glyph = .other
     }
     struct Control: Sendable {
         let x: Int
@@ -190,10 +246,40 @@ struct BarSample: Sendable {
     private let rows: [[Icon]]
     fileprivate let canSeed: Bool
     fileprivate let youTubeNavigation: Bool
+    enum Selection: Equatable { case home, video, unknown }
+
+    // Never infer selection from ordinal position alone. Retain the matching
+    // row, since a floating toolbar can overlap a wider row of reaction icons.
+    func navigation(for app: FeedTarget) -> (selection: Selection, row: [Icon]) {
+        guard app == .instagram || app == .youtube else { return (.unknown, []) }
+        for row in rows where row.count >= 3 && row.spans(displayWidth / 2) {
+            for index in 0..<(row.count - 2) where row[index].center < displayWidth / 5 {
+                guard case let .house(home) = row[index].glyph else { continue }
+                // Instagram also places Reels farther along the bar. Exclude
+                // the trailing profile button and require the play cutout.
+                for icon in row.dropLast().dropFirst(index + 1) {
+                    if app == .youtube && icon.center >= displayWidth * 45 / 100 { break }
+                    guard case let .video(target, selected) = icon.glyph,
+                          target == app, selected != home else { continue }
+                    return (home ? .home : .video, row)
+                }
+            }
+        }
+        return (.unknown, [])
+    }
+
+    private let displayWidth: Int
+
+    fileprivate var showsHome: Bool {
+        rows.contains { row in
+            row.contains { $0.center < displayWidth / 5 && $0.glyph == .house(filled: true) }
+        }
+    }
 
     private init(rows: [[Icon]], width: Int, rail: [Control], titles: Set<FeedTarget>, youTubeNavigation: Bool) {
         let full = rows.first { $0.count >= 3 && $0.spans(width / 2) }
         self.rows = rows
+        self.displayWidth = width
         self.tabs = full ?? rows.first ?? []
         self.canSeed = full != nil
         self.rail = rail
@@ -303,33 +389,79 @@ struct BarWatch {
     private var baseline: [BarSample.Icon] = []
     private var firstRow: [BarSample.Icon] = []
     private var pendingRail: [BarSample.Control] = []
+    private var pendingHeading = false
     private var misses = 0
     private var hardMisses = 0
     private var recognized = false
+    private var youTubeHome = false
+    private var differentBar: [BarSample.Icon] = []
+    private var unmatchedSince: ContinuousClock.Instant?
 
     init(app: FeedTarget) { self.app = app }
 
-    mutating func receive(_ sample: BarSample?) -> Event {
+    // YouTube hides both toolbars during a continuous Home scroll. Only a
+    // positively identified Home bar earns the longer recovery window.
+    func lostControls(at now: ContinuousClock.Instant = .now) -> Bool {
+        guard let since = unmatchedSince else { return false }
+        return since.duration(to: now) >= .seconds(youTubeHome ? 8 : 2)
+    }
+
+    mutating func receive(_ sample: BarSample?, at now: ContinuousClock.Instant = .now) -> Event {
+        if lostControls(at: now) { return .lost }
+        let event = evaluate(sample)
+        if event == .waiting {
+            if unmatchedSince == nil { unmatchedSince = now }
+        } else {
+            unmatchedSince = nil
+        }
+        return event
+    }
+
+    private mutating func evaluate(_ sample: BarSample?) -> Event {
         guard let sample else { return miss() }
+        let (selection, row) = sample.navigation(for: app)
+        if selection == .home {
+            // Home can contain a Shorts/Reels shelf with its own heading.
+            pendingRail = []
+            baseline = row
+            firstRow = []
+            youTubeHome = app == .youtube
+            return watching()
+        }
+        if selection == .video {
+            youTubeHome = false
+            baseline = row
+            firstRow = []
+        }
         let familiar = !baseline.isEmpty && sample.agrees(with: baseline)
         // "Following" and "For You" are also ordinary sections elsewhere.
         // They cannot override the known navigation of a different app.
         var titles = sample.titles
-        if familiar && app != .tiktok { titles.remove(.tiktok) }
+        // Even a partial bar can show Home is selected. Never use a shelf
+        // heading as a fallback in that case.
+        if (app == .instagram || app == .youtube) && selection == .unknown && sample.showsHome {
+            pendingRail = []
+            titles.remove(app)
+        }
+        if (familiar || selection == .video) && app != .tiktok { titles.remove(.tiktok) }
         let named = titles == [app] && sample.rail.count >= 3
-        // An anonymous column of bright shapes cannot start a detection.
-        // A heading may collapse only after a named frame, with the same
-        // fixed controls and the established navigation still visible.
-        if !pendingRail.isEmpty, named || (familiar && sample.titles.isEmpty && sample.rail.count >= 4),
+        let selected = selection == .video && titles.isEmpty && sample.rail.count >= 3
+        // A changing heading is common after entering the player. Require
+        // stationary controls and corroboration on consecutive samples.
+        let collapsed = pendingHeading && familiar && sample.titles.isEmpty && sample.rail.count >= 4
+        if !pendingRail.isEmpty, named || selected || collapsed,
            sample.hasStationaryControls(comparedTo: pendingRail) {
             return .interrupt
         }
         pendingRail = []
-        if named {
+        pendingHeading = named
+        if named || selected {
+            youTubeHome = false
             pendingRail = sample.rail
             return watching()
         }
         guard titles.isEmpty else { return miss() }
+        if selection == .video { return watching() }
         if app == .youtube && sample.youTubeNavigation {
             if baseline.isEmpty && !sample.tabs.isEmpty { firstRow = sample.tabs }
             return watching()
@@ -347,12 +479,25 @@ struct BarWatch {
                 return miss(obscured: true)
             }
         } else if !familiar {
+            // Fleeting rows of reactions scroll through the toolbar area.
+            // A stable replacement bar, even with three tabs, means we left.
+            if youTubeHome {
+                guard sample.canSeed && sample.tabs.hasTabSpacing else {
+                    differentBar = []
+                    return miss(obscured: true)
+                }
+                if !sample.agrees(with: differentBar) { hardMisses = 0 }
+                differentBar = sample.tabs
+            }
             return miss(obscured: !sample.canSeed)
+        } else if sample.canSeed && !sample.showsHome {
+            youTubeHome = false
         }
         return watching()
     }
 
     private mutating func watching() -> Event {
+        differentBar = []
         recognized = true
         misses = 0
         hardMisses = 0
@@ -363,9 +508,8 @@ struct BarWatch {
         pendingRail = []
         misses += 1
         hardMisses = obscured ? 0 : hardMisses + 1
-        // Allow a toolbar animation to finish within the session's existing
-        // two-second limit. A different bar still ends the visit promptly.
-        return misses >= 7 || (recognized && hardMisses >= 3) ? .lost : .waiting
+        // Clearly different navigation still ends a visit after three frames.
+        return (!youTubeHome && misses >= 7) || (recognized && hardMisses >= 3) ? .lost : .waiting
     }
 }
 

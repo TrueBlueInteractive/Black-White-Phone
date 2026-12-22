@@ -4,7 +4,11 @@
 
 Version 1.0.1 (26) waits for OK before requesting sharing unless the user skips the guide. The warning can report whether a feed was detected, the app’s controls disappeared, the stream ended, frames stalled or the time limit was reached. YouTube recognition can use partial icon rows and local English or Dutch navigation labels. Automatic support invitations are retired.
 
-The local suite passed all 190 simulated session and shield checks, detector regressions, support migration checks, project validation and Swift parsing for both iOS targets. The Xcode build, simulator run, signing and physical YouTube Home test are pending.
+The revised detector also compares the Home and video icons and confirms the selected tab against stationary player controls. After identifying YouTube Home it can wait up to eight seconds for a hidden toolbar to return.
+
+The [Apple Vision replay](https://expo.dev/accounts/trueblueinteractive/projects/black-white-phone-ios/workflows/01a29e14-4bff-7c7b-bd7a-b4ba5af25eb6) tested ten Galaxy recordings on a Mac and an iOS 27.2 simulator. Both runs detected all six Shorts and Reels cases and kept all four Home scrolling sessions active. Opening or reopening the tab triggered detection within a second of the tap. One already-playing Reels sequence needed four seconds for the controls to settle. These replays used Android interface layouts and tested the detector decision only.
+
+The [signed iPhone build](https://expo.dev/accounts/trueblueinteractive/projects/black-white-phone-ios/builds/736e9dfa-439c-4cda-8fb8-30e24acd5b29) passed the Release device compile, all seven iOS 27.2 simulator tests with no skips and six widget checks. The local suite passed all 190 simulated session and shield checks. All six development signatures verified offline, and the profiles match build 25. The Expo installer manifest lists 1.0 but delivers the exact verified IPA. All six bundles report 1.0.1 (26). Verify live sharing, Home scrolling, Reels and Shorts entry, and the Screen Time shield on the registered iPhone.
 
 Version 1.0.1 (25) requires a heading and stationary video controls to confirm a feed. It tolerates partial navigation and brief toolbar transitions while scrolling. The Screen Time extension requests a dark material, black background and fully opaque white text. Physical verification is still needed for the system-rendered shield and live scrolling.
 

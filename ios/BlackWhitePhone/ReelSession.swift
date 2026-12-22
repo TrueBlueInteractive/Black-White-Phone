@@ -40,7 +40,6 @@ final class ReelSession: ObservableObject {
     private var watch: BarWatch?
     private var timeout: Task<Void, Never>?
     private var lastFrame: ContinuousClock.Instant?
-    private var unmatched: ContinuousClock.Instant?
     private var requestID = UUID()
     private var pendingLaunchGeneration: UUID?
     private var wentToBackground = false
@@ -316,7 +315,6 @@ final class ReelSession: ObservableObject {
         watch = BarWatch(app: app)
         status[app] = "Checking for \(app.feed). Keep screen sharing on while using \(app.rawValue)."
         lastFrame = .now
-        unmatched = nil
         setDeadline(seconds: 600, message: "Screen sharing stopped after ten minutes.")
     }
 
@@ -337,9 +335,7 @@ final class ReelSession: ObservableObject {
                 status[app] = "Couldn’t block \(app.feed). Check Screen Time access."
             }
             #endif
-        case .waiting:
-            if unmatched == nil { unmatched = .now }
-        case .watching, .none: unmatched = nil
+        case .waiting, .watching, .none: break
         }
     }
 
@@ -362,7 +358,6 @@ final class ReelSession: ObservableObject {
         timeout = nil
         watch = nil
         lastFrame = nil
-        unmatched = nil
         capture.stop()
         if let app = current { status[app] = message }
         current = nil
@@ -384,7 +379,7 @@ final class ReelSession: ObservableObject {
                     }
                     return
                 }
-                if let lost = self.unmatched, lost.duration(to: .now) >= .seconds(2) {
+                if self.watch?.lostControls() == true {
                     self.finishVisit(.lostControls)
                     return
                 }
