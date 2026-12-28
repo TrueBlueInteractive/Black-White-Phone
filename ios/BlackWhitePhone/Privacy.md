@@ -12,9 +12,23 @@ When you open a favorite, iOS passes its link or shortcut name to the receiving 
 
 ## Block infinite feeds
 
-On iOS 27 or later, choose Instagram, YouTube, Snapchat or TikTok in Screen Time. Enabling protection stores an opaque app token on this iPhone. Older saved tab examples are deleted on upgrade.
+Choose one or more apps in Apple’s Screen Time picker. Apple shows you each app’s name and gives Black&White Phone a private identifier called a token. When you match each app to its feed, Black&White Phone saves the token, your match and your settings on this iPhone. The Screen Time extension uses a shared local copy of the token and feed label to show the correct button. Older saved tab examples are deleted on upgrade.
 
-1. Open a protected app from Favorites or its widget. From its own icon, tap Continue.
+### Filtered browser
+
+On iOS 26.5 or later, Instagram and YouTube use the filtered browser by default. 9GAG always uses it. Tap the normal app icon, then Open without Reels, Open without Shorts or Open without the feed. The installed app stays blocked. This mode does not request screen sharing.
+
+The 9GAG search field opens locally. Black&White Phone sends your search term or the post address from a pasted link to 9GAG only when you submit it. Your keyboard and iOS dictation use their own privacy settings.
+
+WebKit loads the website directly on your iPhone. The browser checks page addresses and applies local rules that hide links and shelves and limit 9GAG results. Black&White Phone does not read passwords or messages or send browsing history to the publisher. Instagram, YouTube, Google, 9GAG and their service providers may process visits, searches, sign-ins, uploads and other activity under their own privacy policies. A website may display ads. If you choose to take a new photo or video for an upload, iOS may ask to use the camera or microphone.
+
+Each site has separate cookies and website data on this device. To remove them, use Settings → Privacy and help → Clear browser data and choose the site. This leaves Safari and the installed apps untouched.
+
+### Screen watchdog
+
+On iOS 27 or later you can choose Screen watchdog separately for Instagram and YouTube. Snapchat and TikTok protection always uses this mode.
+
+1. Tap a protected app’s own icon, then Continue.
 2. Tap OK on the guide, then accept the iOS screen sharing request. Tap outside the panel to open the app. Keep sharing on while using it.
 3. When the blocker recognizes a feed, it stops sharing and restores the Screen Time shield. Tap Close to leave. Protection stays enabled.
 
@@ -26,7 +40,9 @@ iOS does not tell us exactly when you leave an app. Another app may briefly appe
 
 To explain why sharing stopped, the app and its Screen Time extension share one local cache entry containing the app’s opaque token, a reason and the time. The prompt uses it for up to 45 seconds. Starting another session or changing protection clears it. The app keeps no list of past sessions.
 
-Under Settings → Block infinite feeds, turn off a single app or use the main switch to suspend prompts for all configured apps. Clear selection removes that app’s Screen Time token. Separate Focus rules and app locks stay in effect. Manage whole-app locks in Settings → Permissions.
+### Turning protection off
+
+Under Settings → Block infinite feeds, you can turn off a single app or use the main switch to pause all configured apps. Clearing a selection removes its token. To disable active protection, type the passage shown and confirm. Black&White Phone checks the text on this device and discards it when you leave the typing screen. Your keyboard and iOS dictation use their own privacy settings. Separate Focus rules and app locks stay in effect. Manage whole-app locks in Settings → Permissions.
 
 ## Search
 
